@@ -785,6 +785,7 @@ function useSuppressant() {
 }
 
 function reinforceDoorInHome() {
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
   if (state.room !== "home") {
     return log("Укрепить дверь можно только внутри своей квартиры.");
   }
@@ -910,6 +911,19 @@ function updateHUD() {
     <span>${getStatusTagsHtml()}</span>
   `;
   document.getElementById("logBox").textContent = state.lastLog;
+
+  const btnSup = document.getElementById("btnSuppressant");
+  if (btnSup) {
+    btnSup.textContent = `Подавитель [Q] (${state.suppressants})`;
+    btnSup.disabled = state.suppressants <= 0 || state.infection <= 0;
+  }
+
+  const btnDoor = document.getElementById("btnReinforceDoor");
+  if (btnDoor) {
+    const canAffordDoor = state.food >= 1 || state.money >= 20;
+    btnDoor.textContent = `Укрепить дверь [R] (${state.doorIntegrity}%)`;
+    btnDoor.disabled = state.room !== "home" || state.doorIntegrity >= 100 || !canAffordDoor;
+  }
 }
 
 function openSurvivorModal(survivor) {
@@ -1921,6 +1935,8 @@ document.getElementById("padLaptopBtn").addEventListener("pointerdown", e => {
 
 document.getElementById("btnNextDay").onclick = nextDay;
 document.getElementById("btnHeal").onclick = healPlayer;
+document.getElementById("btnSuppressant").onclick = useSuppressant;
+document.getElementById("btnReinforceDoor").onclick = reinforceDoorInHome;
 document.getElementById("btnLaptop").onclick = openLaptop;
 document.getElementById("btnCloseModal").onclick = closeLaptop;
 document.getElementById("btnReset").onclick = () => {
