@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v4";
+const STORAGE_KEY = "happiness_100_days_save_v5";
 const EVAC_DAY = 100;
 
 const SHOP_ITEMS = [
@@ -15,8 +15,27 @@ const APT_CONDITIONS = [
   { label: "Уютная и целая", moneyBonus: 15, foodBonus: 1, medsBonus: 0 }
 ];
 
-const SURVIVOR_NAMES = [
-  "Сосед Мин", "Джи-су", "Хён-у", "Су-бин", "Тэ-ён", "Юн-а", "До-хён", "Со-ён"
+const SURVIVOR_TEMPLATES = [
+  {
+    name: "Сосед Мин",
+    line: "«Карантин затянулся... Если у вас есть безопасный угол, я готов помочь с дежурством до эвакуации»."
+  },
+  {
+    name: "Джи-су",
+    line: "«Я спряталась здесь, когда отключили свет. Возьмёте с собой или хотя бы поделитесь припасами?»"
+  },
+  {
+    name: "Хён-у",
+    line: "«Снаружи шумно. Я знаю кое-что про этот дом, но мне нужно продержаться до 100-го дня»."
+  },
+  {
+    name: "Су-бин",
+    line: "«У меня почти кончились силы. Помогите с едой и деньгами или заберите в квартиру»."
+  },
+  {
+    name: "Тэ-ён",
+    line: "«Не верится, что в таком доме можно дождаться спасения. Что решаем?»"
+  }
 ];
 
 function randInt(min, max) {
@@ -69,12 +88,15 @@ function generateSurvivors(count, prefix) {
   const list = [];
   for (let i = 0; i < count; i++) {
     const pos = randomPoint(240, 120);
+    const tpl = pickRandom(SURVIVOR_TEMPLATES);
     list.push({
       id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
       y: pos.y,
-      rescued: false,
-      name: pickRandom(SURVIVOR_NAMES)
+      name: tpl.name,
+      line: tpl.line,
+      resolved: false,
+      ignoredCooldown: 0
     });
   }
   return list;
@@ -178,6 +200,7 @@ function createInitialState() {
     food: 2 + condition.foodBonus,
     meds: 1 + condition.medsBonus,
     rescuedCount: 0,
+    helpedCount: 0,
     pendingOrders: [],
     blackoutDays: 0,
     quarantineDays: 0,
@@ -192,6 +215,7 @@ function createInitialState() {
 
 let state = loadState();
 let doorCooldown = 0;
+let activeSurvivorRef = null;
 const keys = {};
 
 function loadState() {
@@ -202,6 +226,7 @@ function loadState() {
       return {
         blackoutDays: 0,
         quarantineDays: 0,
+        helpedCount: 0,
         ...parsed
       };
     }
@@ -221,6 +246,17 @@ function log(msg) {
   saveState();
 }
 
+function isAnyModalOpen() {
+  return (
+    document.getElementById("laptopModal").classList.contains("open") ||
+    document.getElementById("survivorModal").classList.contains("open")
+  );
+}
+
+function getDailyFoodNeed() {
+  return 1 + Math.floor(state.rescuedCount / 2);
+}
+
 function getStatusTagsHtml() {
   const tags = [];
   if (state.blackoutDays > 0) {
@@ -237,17 +273,81 @@ function getStatusTagsHtml() {
 
 function updateHUD() {
   const daysLeft = Math.max(0, EVAC_DAY - state.day);
+  const foodNeed = getDailyFoodNeed();
   document.getElementById("statsBar").innerHTML = `
     <span>День: <b>${state.day}/${EVAC_DAY}</b> (ост. ${daysLeft} дн.)</span>
     <span>HP: <b>${state.hp}/${state.maxHp}</b> | Атака: <b>${state.atk}</b></span>
-    <span>₽: <b>${state.money}</b> | Еда: <b>${state.food}</b> | Аптечки: <b>${state.meds}</b></span>
-    <span>Спасено: <b>${state.rescuedCount}</b></span>
+    <span>₽: <b>${state.money}</b> | Еда: <b>${state.food}</b> (ночь: -${foodNeed}) | Аптечки: <b>${state.meds}</b></span>
+    <span>Спасено: <b>${state.rescuedCount}</b> (помощь: <b>${state.helpedCount}</b>)</span>
   `;
   document.getElementById("aptInfoBar").innerHTML = `
     <span>Убежище: <b>Квартира №${state.aptNum}</b> (${state.floor} этаж, ${state.aptType})</span>
     <span>${getStatusTagsHtml()}</span>
   `;
   document.getElementById("logBox").textContent = state.lastLog;
+}
+
+function openSurvivorModal(survivor) {
+  activeSurvivorRef = survivor;
+  Object.keys(keys).forEach(k => {
+    keys[k] = false;
+  });
+
+  document.getElementById("survivorTitle").textContent = `Встреча: ${survivor.name}`;
+  document.getElementById("survivorReplica").textContent = survivor.line;
+  document.getElementById("survivorStatusHint").textContent =
+    `Ваши ресурсы: ${state.food} еды, ${state.money} ₽ | Уже принято в убежище: ${state.rescuedCount}`;
+
+  const choicesBox = document.getElementById("survivorChoices");
+  choicesBox.innerHTML = "";
+
+  const btnTake = document.createElement("button");
+  btnTake.className = "choice-btn";
+  btnTake.innerHTML = `<b>Принять в убежище</b> — засчитывается в спасённые (+1 к эвакуации), но повышает расход еды при достижении каждого 2-го спасённого.`;
+  btnTake.onclick = () => {
+    survivor.resolved = true;
+    state.rescuedCount += 1;
+    closeSurvivorModal();
+    log(`${survivor.name} принят в убежище! Всего спасено к 100-му дню: ${state.rescuedCount}.`);
+    updateHUD();
+  };
+
+  const canShare = state.food >= 1 && state.money >= 15;
+  const btnShare = document.createElement("button");
+  btnShare.className = "choice-btn";
+  btnShare.disabled = !canShare;
+  btnShare.innerHTML = `<b>Поделиться припасами (-1 еда, -15 ₽)</b> — поддержать выжившего и получить +1 к очкам помощи${!canShare ? " (не хватает ресурсов)" : ""}.`;
+  btnShare.onclick = () => {
+    if (state.food < 1 || state.money < 15) return;
+    state.food -= 1;
+    state.money -= 15;
+    state.helpedCount += 1;
+    survivor.resolved = true;
+    closeSurvivorModal();
+    log(`Вы поделились едой и 15 ₽ с выжившим (${survivor.name}). Очки помощи: ${state.helpedCount}.`);
+    updateHUD();
+  };
+
+  const btnPass = document.createElement("button");
+  btnPass.className = "choice-btn";
+  btnPass.innerHTML = `<b>Пройти мимо</b> — не тратить ресурсы сейчас (можно вернуться позже).`;
+  btnPass.onclick = () => {
+    survivor.ignoredCooldown = 45;
+    closeSurvivorModal();
+    log(`Вы прошли мимо выжившего (${survivor.name}).`);
+    updateHUD();
+  };
+
+  choicesBox.appendChild(btnTake);
+  choicesBox.appendChild(btnShare);
+  choicesBox.appendChild(btnPass);
+
+  document.getElementById("survivorModal").classList.add("open");
+}
+
+function closeSurvivorModal() {
+  activeSurvivorRef = null;
+  document.getElementById("survivorModal").classList.remove("open");
 }
 
 function rollDailyEvent() {
@@ -295,23 +395,25 @@ function rollDailyEvent() {
 }
 
 function nextDay() {
-  if (state.gameOver || state.evacuated) return;
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
 
   if (state.day >= EVAC_DAY) {
     state.evacuated = true;
-    log(`100-й день настал! Эвакуация прибыла. Вы выжили и спасли людей: ${state.rescuedCount}.`);
+    log(`100-й день настал! Эвакуация прибыла. Спасено: ${state.rescuedCount}, помощь: ${state.helpedCount}.`);
     updateHUD();
     return;
   }
 
   state.day += 1;
+  const foodNeed = getDailyFoodNeed();
   let foodMsg = "";
 
-  if (state.food > 0) {
-    state.food -= 1;
+  if (state.food >= foodNeed) {
+    state.food -= foodNeed;
   } else {
+    state.food = 0;
     state.hp -= 15;
-    foodMsg = " Не хватило еды на ночь (-15 HP).";
+    foodMsg = ` Не хватило еды на ночь (нужно ${foodNeed}) — вы потеряли 15 HP.`;
   }
 
   const arrived = [];
@@ -335,7 +437,7 @@ function nextDay() {
     log(`Вы погибли на ${state.day}-й день.${foodMsg}${eventMsg}`);
   } else if (state.day === EVAC_DAY) {
     state.evacuated = true;
-    log(`ДЕНЬ 100! Эвакуация у подъезда! Спасённых выживших: ${state.rescuedCount}.`);
+    log(`ДЕНЬ 100! Эвакуация прибыла! Спасено: ${state.rescuedCount}, помощь: ${state.helpedCount}.`);
   } else {
     log(`День ${state.day}.${foodMsg}${deliveryMsg} ${eventMsg}`.trim());
   }
@@ -344,7 +446,7 @@ function nextDay() {
 }
 
 function healPlayer() {
-  if (state.gameOver || state.evacuated) return;
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
   if (state.meds <= 0) return log("Нет аптечек.");
   if (state.hp >= state.maxHp) return log("Здоровье уже полное.");
   state.meds -= 1;
@@ -354,6 +456,7 @@ function healPlayer() {
 }
 
 function openLaptop() {
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
   if (state.room !== "home") {
     return log("Ноутбук остался дома — вернитесь в свою квартиру.");
   }
@@ -398,7 +501,7 @@ function closeLaptop() {
 }
 
 function attackNearby() {
-  if (state.gameOver || state.evacuated) return;
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
   const room = state.world[state.room];
   const p = state.player;
   let hitAny = false;
@@ -430,8 +533,7 @@ function rectsOverlap(a, b) {
 
 function update() {
   if (doorCooldown > 0) doorCooldown -= 1;
-  if (state.gameOver || state.evacuated) return;
-  if (document.getElementById("laptopModal").classList.contains("open")) return;
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
 
   const p = state.player;
   let dx = 0, dy = 0;
@@ -486,12 +588,13 @@ function update() {
   });
 
   room.survivors.forEach(s => {
-    if (s.rescued) return;
-    if (Math.hypot(s.x - (p.x + 11), s.y - (p.y + 11)) < 28) {
-      s.rescued = true;
-      state.rescuedCount += 1;
-      log(`Вы спасли выжившего (${s.name})! Всего спасено: ${state.rescuedCount}.`);
-      updateHUD();
+    if (s.resolved) return;
+    if (s.ignoredCooldown > 0) {
+      s.ignoredCooldown -= 1;
+      return;
+    }
+    if (!activeSurvivorRef && Math.hypot(s.x - (p.x + 11), s.y - (p.y + 11)) < 28) {
+      openSurvivorModal(s);
     }
   });
 
@@ -565,7 +668,7 @@ function draw() {
   });
 
   (room.survivors || []).forEach(s => {
-    if (s.rescued) return;
+    if (s.resolved) return;
     ctx.fillStyle = "#60a5fa";
     ctx.fillRect(s.x - 10, s.y - 10, 20, 20);
     ctx.fillStyle = "#dbeafe";
@@ -607,6 +710,7 @@ function loop() {
 }
 
 window.addEventListener("keydown", e => {
+  if (isAnyModalOpen()) return;
   keys[e.code] = true;
   if (e.code === "Space" || e.code === "KeyF") {
     e.preventDefault();
@@ -624,6 +728,7 @@ window.addEventListener("keyup", e => {
 document.querySelectorAll(".pad-btn").forEach(btn => {
   const keyCode = btn.getAttribute("data-key");
   const press = e => {
+    if (isAnyModalOpen()) return;
     e.preventDefault();
     keys[keyCode] = true;
   };
@@ -655,6 +760,7 @@ document.getElementById("btnReset").onclick = () => {
   localStorage.removeItem(STORAGE_KEY);
   state = createInitialState();
   doorCooldown = 0;
+  closeSurvivorModal();
   updateHUD();
   log(state.lastLog);
 };
