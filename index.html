@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Счастье: 100 дней до эвакуации</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="topbar" id="statsBar"></div>
+
+  <div class="game-wrap">
+    <canvas id="game" width="800" height="460"></canvas>
+  </div>
+
+  <div class="controls">
+    <div>
+      <button id="btnNextDay">Переночевать (+1 день)</button>
+      <button id="btnHeal">Полечиться (1 аптечка)</button>
+      <button id="btnLaptop">Ноутбук заказов (в квартире)</button>
+    </div>
+    <div>
+      <button class="danger" id="btnReset">Новая игра</button>
+    </div>
+  </div>
+
+  <div class="log" id="logBox">Загрузка...</div>
+  <div class="hint">
+    Управление: WASD или Стрелки — идти, Пробел / F — удар по зомби рядом, E — открыть ноутбук (в своей квартире).
+  </div>
+
+  <div class="modal" id="laptopModal">
+    <div class="modal-box">
+      <h3 style="margin-top: 0;">Портативный ноутбук карантина</h3>
+      <p class="hint">Заказы доставляются утром следующего дня. Ваши деньги: <span id="modalMoney">0</span> ₽</p>
+      <div id="shopList"></div>
+      <div class="modal-footer">
+        <button id="btnCloseModal">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
