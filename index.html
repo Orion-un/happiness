@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Счастье: 100 дней до эвакуации</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -15,18 +15,32 @@
   </div>
 
   <div class="controls">
-    <div>
+    <div class="action-buttons">
       <button id="btnNextDay">Переночевать (+1 день)</button>
       <button id="btnHeal">Полечиться (1 аптечка)</button>
-      <button id="btnLaptop">Ноутбук заказов (в квартире)</button>
+      <button id="btnLaptop">Ноутбук заказов [E]</button>
+      <button id="btnAttack">Удар [F]</button>
     </div>
     <div>
       <button class="danger" id="btnReset">Новая игра</button>
     </div>
   </div>
 
+  <div class="mobile-pad" id="mobilePad" aria-label="Управление с телефона">
+    <div class="dpad">
+      <button class="pad-btn up" data-key="ArrowUp">▲</button>
+      <button class="pad-btn left" data-key="ArrowLeft">◀</button>
+      <button class="pad-btn down" data-key="ArrowDown">▼</button>
+      <button class="pad-btn right" data-key="ArrowRight">▶</button>
+    </div>
+    <div class="pad-actions">
+      <button class="pad-action" id="padAttackBtn">Удар</button>
+      <button class="pad-action" id="padLaptopBtn">Ноутбук</button>
+    </div>
+  </div>
+
   <div class="log" id="logBox">Загрузка...</div>
-  <div class="hint">
+  <div class="hint desktop-hint">
     Управление: WASD или Стрелки — идти, Пробел / F — удар по зомби рядом, E — открыть ноутбук (в своей квартире).
   </div>
 
