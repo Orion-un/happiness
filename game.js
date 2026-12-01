@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v5";
+const STORAGE_KEY = "happiness_100_days_save_v6";
 const EVAC_DAY = 100;
 
 const SHOP_ITEMS = [
@@ -73,12 +73,15 @@ function generateZombies(count, baseHp, prefix) {
   const list = [];
   for (let i = 0; i < count; i++) {
     const pos = randomPoint(220, 115);
+    const hp = baseHp + randInt(-5, 10);
     list.push({
       id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
       y: pos.y,
-      hp: baseHp + randInt(-5, 10),
-      alive: true
+      hp,
+      maxHp: hp,
+      alive: true,
+      walkPhase: randInt(0, 628) / 100
     });
   }
   return list;
@@ -110,8 +113,9 @@ function generateWorld(floor) {
     home: {
       name: "Ваша квартира",
       floorLabel: `${floor} этаж`,
-      bg: "#1d2736",
-      laptop: { x: 180, y: 120, w: 36, h: 28 },
+      bg: "#1b2638",
+      gridColor: "rgba(148, 178, 224, 0.06)",
+      laptop: { x: 175, y: 118, w: 42, h: 30 },
       doors: [
         { x: 740, y: 190, w: 40, h: 80, to: "hall", spawnX: 90, spawnY: 220, label: "В коридор →", labelOffsetX: -85 }
       ],
@@ -122,7 +126,8 @@ function generateWorld(floor) {
     hall: {
       name: "Коридор вашего этажа",
       floorLabel: `${floor} этаж`,
-      bg: "#23222c",
+      bg: "#21212e",
+      gridColor: "rgba(180, 180, 220, 0.05)",
       doors: [
         { x: 20, y: 190, w: 40, h: 80, to: "home", spawnX: 685, spawnY: 220, label: "← Квартира", labelOffsetX: -10 },
         { x: 740, y: 85, w: 40, h: 75, to: "neighbor", spawnX: 90, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 },
@@ -135,7 +140,8 @@ function generateWorld(floor) {
     neighbor: {
       name: "Соседняя квартира",
       floorLabel: `${floor} этаж`,
-      bg: "#291e24",
+      bg: "#281d26",
+      gridColor: "rgba(220, 150, 175, 0.05)",
       doors: [
         { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 680, spawnY: 120, label: "← В коридор", labelOffsetX: -10 }
       ],
@@ -146,7 +152,8 @@ function generateWorld(floor) {
     stairs: {
       name: "Лестничная клетка ЖК",
       floorLabel: `Этажи 1–25 (ваш: ${floor})`,
-      bg: "#20262b",
+      bg: "#1d252c",
+      gridColor: "rgba(140, 190, 210, 0.05)",
       doors: [
         { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 680, spawnY: 330, label: "← На этаж", labelOffsetX: -10 },
         { x: 360, y: 20, w: 80, h: 36, to: "market", spawnX: 389, spawnY: 325, label: "↑ 1 эт. Супермаркет", labelOffsetX: -45 },
@@ -159,7 +166,8 @@ function generateWorld(floor) {
     market: {
       name: "Супермаркет ЖК",
       floorLabel: "1 этаж",
-      bg: "#1f2b24",
+      bg: "#1c2a24",
+      gridColor: "rgba(130, 210, 170, 0.05)",
       doors: [
         { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 105, label: "↓ На лестницу", labelOffsetX: -35 }
       ],
@@ -170,7 +178,8 @@ function generateWorld(floor) {
     parking: {
       name: "Подземный паркинг",
       floorLabel: "Уровень -1",
-      bg: "#26211c",
+      bg: "#24201b",
+      gridColor: "rgba(215, 180, 130, 0.05)",
       doors: [
         { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 325, label: "↑ На лестницу", labelOffsetX: -35 }
       ],
@@ -205,7 +214,7 @@ function createInitialState() {
     blackoutDays: 0,
     quarantineDays: 0,
     room: "home",
-    player: { x: 110, y: 220, size: 22, speed: 3.6 },
+    player: { x: 110, y: 220, size: 22, speed: 3.6, facingX: 1, facingY: 0, animTimer: 0, attackAnim: 0 },
     world: generateWorld(floor),
     gameOver: false,
     evacuated: false,
@@ -227,7 +236,14 @@ function loadState() {
         blackoutDays: 0,
         quarantineDays: 0,
         helpedCount: 0,
-        ...parsed
+        ...parsed,
+        player: {
+          facingX: 1,
+          facingY: 0,
+          animTimer: 0,
+          attackAnim: 0,
+          ...(parsed.player || {})
+        }
       };
     }
   } catch (e) {}
@@ -502,14 +518,17 @@ function closeLaptop() {
 
 function attackNearby() {
   if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
+  state.player.attackAnim = 8;
   const room = state.world[state.room];
   const p = state.player;
+  const cx = p.x + p.size / 2;
+  const cy = p.y + p.size / 2;
   let hitAny = false;
 
   room.zombies.forEach(z => {
     if (!z.alive) return;
-    const dist = Math.hypot(z.x - p.x, z.y - p.y);
-    if (dist < 62) {
+    const dist = Math.hypot(z.x - cx, z.y - cy);
+    if (dist < 64) {
       hitAny = true;
       z.hp -= state.atk;
       if (z.hp <= 0) {
@@ -533,6 +552,7 @@ function rectsOverlap(a, b) {
 
 function update() {
   if (doorCooldown > 0) doorCooldown -= 1;
+  if (state.player.attackAnim > 0) state.player.attackAnim -= 1;
   if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
 
   const p = state.player;
@@ -547,6 +567,14 @@ function update() {
     dy *= Math.SQRT1_2;
   }
 
+  if (dx !== 0 || dy !== 0) {
+    p.facingX = dx;
+    p.facingY = dy;
+    p.animTimer += 0.22;
+  } else {
+    p.animTimer = 0;
+  }
+
   p.x = Math.max(12, Math.min(800 - p.size - 12, p.x + dx * p.speed));
   p.y = Math.max(12, Math.min(460 - p.size - 12, p.y + dy * p.speed));
 
@@ -554,6 +582,8 @@ function update() {
   if (!room) return;
 
   const pBox = { x: p.x, y: p.y, size: p.size };
+  const cx = p.x + p.size / 2;
+  const cy = p.y + p.size / 2;
 
   if (doorCooldown === 0 && room.doors) {
     for (const door of room.doors) {
@@ -571,7 +601,7 @@ function update() {
 
   room.loot.forEach(item => {
     if (item.taken) return;
-    if (Math.hypot(item.x - (p.x + 11), item.y - (p.y + 11)) < 26) {
+    if (Math.hypot(item.x - cx, item.y - cy) < 28) {
       item.taken = true;
       if (item.type === "money") {
         state.money += item.amount;
@@ -593,7 +623,7 @@ function update() {
       s.ignoredCooldown -= 1;
       return;
     }
-    if (!activeSurvivorRef && Math.hypot(s.x - (p.x + 11), s.y - (p.y + 11)) < 28) {
+    if (!activeSurvivorRef && Math.hypot(s.x - cx, s.y - cy) < 30) {
       openSurvivorModal(s);
     }
   });
@@ -603,12 +633,13 @@ function update() {
 
   room.zombies.forEach(z => {
     if (!z.alive) return;
-    const dist = Math.hypot(p.x - z.x, p.y - z.y);
-    if (dist < 195 && dist > 4) {
-      z.x += ((p.x - z.x) / dist) * enemySpeed;
-      z.y += ((p.y - z.y) / dist) * enemySpeed;
+    z.walkPhase += 0.14;
+    const dist = Math.hypot(cx - z.x, cy - z.y);
+    if (dist < 195 && dist > 6) {
+      z.x += ((cx - z.x) / dist) * enemySpeed;
+      z.y += ((cy - z.y) / dist) * enemySpeed;
     }
-    if (dist < 24 && Math.random() < hitChance) {
+    if (dist < 26 && Math.random() < hitChance) {
       state.hp = Math.max(0, state.hp - 6);
       if (state.hp === 0) {
         state.gameOver = true;
@@ -621,80 +652,276 @@ function update() {
   });
 }
 
+function drawRoomFloor(ctx, room, canvas) {
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Сетка плитки / пола
+  ctx.strokeStyle = room.gridColor;
+  ctx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x <= canvas.width; x += step) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  // Внутренняя рамка помещения
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+}
+
+function drawDoors(ctx, doors) {
+  (doors || []).forEach(door => {
+    // Косяк и полотно двери
+    ctx.fillStyle = "#2b4d73";
+    ctx.fillRect(door.x, door.y, door.w, door.h);
+    ctx.strokeStyle = "#7ab2f5";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(door.x, door.y, door.w, door.h);
+
+    // Ручка / стрелка перехода
+    ctx.fillStyle = "#bfdbfe";
+    ctx.beginPath();
+    ctx.arc(door.x + door.w / 2, door.y + door.h / 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e6eef8";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    const textX = Math.max(14, Math.min(640, door.x + door.labelOffsetX));
+    const textY = door.y < 60 ? door.y + door.h + 16 : door.y - 8;
+    ctx.fillText(door.label, textX, textY);
+  });
+}
+
+function drawLaptop(ctx, laptop, isBlackout) {
+  if (!laptop) return;
+  const { x, y, w, h } = laptop;
+
+  // Тень стола/ноутбука
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.fillRect(x - 2, y + h - 2, w + 4, 7);
+
+  // Крышка и экран
+  ctx.fillStyle = "#334155";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h - 6, 4);
+  ctx.fill();
+
+  ctx.fillStyle = isBlackout ? "#1e293b" : "#2dd4bf";
+  ctx.fillRect(x + 4, y + 3, w - 8, h - 12);
+
+  // Клавиатура
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(x - 3, y + h - 5, w + 6, 5);
+
+  ctx.fillStyle = isBlackout ? "#94a3b8" : "#99f6e4";
+  ctx.font = "bold 11px system-ui, sans-serif";
+  ctx.fillText(isBlackout ? "Нет света" : "Ноутбук [E]", x - 16, y - 8);
+}
+
+function drawLoot(ctx, lootList) {
+  (lootList || []).forEach(item => {
+    if (item.taken) return;
+    const { x, y, type, amount } = item;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 9, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (type === "money") {
+      // Купюры / монеты
+      ctx.fillStyle = "#eab308";
+      ctx.fillRect(x - 10, y - 7, 20, 14);
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - 8, y - 5, 16, 10);
+      ctx.fillStyle = "#422006";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.fillText("₽", x - 3, y + 3);
+    } else if (type === "food") {
+      // Контейнер с едой/водой
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.roundRect(x - 10, y - 8, 20, 16, 3);
+      ctx.fill();
+      ctx.fillStyle = "#fed7aa";
+      ctx.fillRect(x - 7, y - 5, 14, 4);
+    } else {
+      // Аптечка с крестом
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.roundRect(x - 10, y - 9, 20, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(x - 2, y - 6, 4, 12);
+      ctx.fillRect(x - 6, y - 2, 12, 4);
+    }
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "11px system-ui, sans-serif";
+    const label = type === "money" ? `${amount}₽` : type === "food" ? `Еда +${amount}` : "Аптечка";
+    ctx.fillText(label, x - 20, y - 14);
+  });
+}
+
+function drawSurvivors(ctx, survivors) {
+  (survivors || []).forEach(s => {
+    if (s.resolved) return;
+    const { x, y, name } = s;
+
+    // Тень
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 12, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Плечи / куртка
+    ctx.fillStyle = "#3b82f6";
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 2, 20, 13, 5);
+    ctx.fill();
+
+    // Голова
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.arc(x, y - 8, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Маркер диалога над головой
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText("!", x - 2, y - 28);
+    ctx.fillStyle = "#dbeafe";
+    ctx.fillText(name, x - 24, y - 17);
+  });
+}
+
+function drawZombies(ctx, zombies) {
+  (zombies || []).forEach(z => {
+    if (!z.alive) return;
+    const wobble = Math.sin(z.walkPhase) * 2.2;
+    const x = z.x + wobble;
+    const y = z.y;
+
+    // Тень
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + 12, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Тело заражённого
+    ctx.fillStyle = "#991b1b";
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 2, 20, 13, 4);
+    ctx.fill();
+
+    // Вытянутые руки
+    ctx.strokeStyle = "#84cc16";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 9, y + 2);
+    ctx.lineTo(x - 15, y + 5);
+    ctx.moveTo(x + 9, y + 2);
+    ctx.lineTo(x + 15, y + 5);
+    ctx.stroke();
+
+    // Голова
+    ctx.fillStyle = "#84cc16";
+    ctx.beginPath();
+    ctx.arc(x, y - 8, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Глаза
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(x - 4, y - 10, 2.5, 2.5);
+    ctx.fillRect(x + 2, y - 10, 2.5, 2.5);
+
+    // Полоска HP над зомби
+    const maxHp = z.maxHp || 35;
+    const ratio = Math.max(0, Math.min(1, z.hp / maxHp));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(x - 14, y - 23, 28, 5);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(x - 14, y - 23, 28 * ratio, 5);
+  });
+}
+
+function drawPlayer(ctx, p) {
+  const bob = p.animTimer > 0 ? Math.sin(p.animTimer) * 2 : 0;
+  const cx = p.x + p.size / 2;
+  const cy = p.y + p.size / 2 + bob;
+
+  // Дуга удара при атаке
+  if (p.attackAnim > 0) {
+    ctx.strokeStyle = "rgba(74, 222, 128, 0.75)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 34, -0.9, 0.9);
+    ctx.stroke();
+  }
+
+  // Тень под игроком
+  ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+  ctx.beginPath();
+  ctx.ellipse(p.x + p.size / 2, p.y + p.size + 2, 12, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Куртка / плечи
+  ctx.fillStyle = "#22c55e";
+  ctx.beginPath();
+  ctx.roundRect(cx - 10, cy - 2, 20, 13, 5);
+  ctx.fill();
+
+  // Голова
+  ctx.fillStyle = "#fed7aa";
+  ctx.beginPath();
+  ctx.arc(cx, cy - 8, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Волосы / шапка
+  ctx.fillStyle = "#14532d";
+  ctx.beginPath();
+  ctx.arc(cx, cy - 10, 7.5, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Направление взгляда
+  ctx.fillStyle = "#bbf7d0";
+  ctx.beginPath();
+  ctx.arc(cx + p.facingX * 11, cy + p.facingY * 11, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function draw() {
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
   const room = state.world[state.room] || state.world.home;
 
-  ctx.fillStyle = room.bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawRoomFloor(ctx, room, canvas);
 
-  ctx.fillStyle = "#9fb0d4";
+  ctx.fillStyle = "#cbd5e1";
   ctx.font = "bold 16px system-ui, sans-serif";
-  ctx.fillText(`${room.name} (${room.floorLabel}) — День ${state.day}/${EVAC_DAY}`, 20, 32);
+  ctx.fillText(`${room.name} (${room.floorLabel}) — День ${state.day}/${EVAC_DAY}`, 22, 32);
 
-  (room.doors || []).forEach(door => {
-    ctx.fillStyle = "#3b6998";
-    ctx.fillRect(door.x, door.y, door.w, door.h);
-    ctx.fillStyle = "#e6eef8";
-    ctx.font = "12px system-ui, sans-serif";
-    const textX = Math.max(12, Math.min(660, door.x + door.labelOffsetX));
-    const textY = door.y < 60 ? door.y + door.h + 15 : door.y - 8;
-    ctx.fillText(door.label, textX, textY);
-  });
-
-  if (room.laptop) {
-    ctx.fillStyle = state.blackoutDays > 0 ? "#475569" : "#48b5a3";
-    ctx.fillRect(room.laptop.x, room.laptop.y, room.laptop.w, room.laptop.h);
-    ctx.fillStyle = "#d8fff8";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(state.blackoutDays > 0 ? "Нет света" : "Ноутбук [E]", room.laptop.x - 16, room.laptop.y - 8);
-  }
-
-  (room.loot || []).forEach(item => {
-    if (item.taken) return;
-    if (item.type === "money") ctx.fillStyle = "#f2c14e";
-    else if (item.type === "food") ctx.fillStyle = "#fb923c";
-    else ctx.fillStyle = "#6ee7b7";
-
-    ctx.beginPath();
-    ctx.arc(item.x, item.y, 10, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#fff";
-    ctx.font = "11px system-ui, sans-serif";
-    const label = item.type === "money" ? `${item.amount}₽` : item.type === "food" ? `Еда +${item.amount}` : "Аптечка";
-    ctx.fillText(label, item.x - 18, item.y - 14);
-  });
-
-  (room.survivors || []).forEach(s => {
-    if (s.resolved) return;
-    ctx.fillStyle = "#60a5fa";
-    ctx.fillRect(s.x - 10, s.y - 10, 20, 20);
-    ctx.fillStyle = "#dbeafe";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(s.name, s.x - 22, s.y - 15);
-  });
-
-  (room.zombies || []).forEach(z => {
-    if (!z.alive) return;
-    ctx.fillStyle = "#e05260";
-    ctx.fillRect(z.x - 11, z.y - 11, 22, 22);
-    ctx.fillStyle = "#ffd6db";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(`HP ${z.hp}`, z.x - 14, z.y - 15);
-  });
-
-  const p = state.player;
-  ctx.fillStyle = "#4ade80";
-  ctx.fillRect(p.x, p.y, p.size, p.size);
-  ctx.fillStyle = "#dcfce7";
-  ctx.font = "11px system-ui, sans-serif";
-  ctx.fillText("Вы", p.x + 3, p.y - 6);
+  drawDoors(ctx, room.doors);
+  drawLaptop(ctx, room.laptop, state.blackoutDays > 0);
+  drawLoot(ctx, room.loot);
+  drawSurvivors(ctx, room.survivors);
+  drawZombies(ctx, room.zombies);
+  drawPlayer(ctx, state.player);
 
   if (state.blackoutDays > 0) {
-    const px = p.x + p.size / 2;
-    const py = p.y + p.size / 2;
+    const px = state.player.x + state.player.size / 2;
+    const py = state.player.y + state.player.size / 2;
     const grad = ctx.createRadialGradient(px, py, 35, px, py, 165);
     grad.addColorStop(0, "rgba(0, 0, 0, 0)");
     grad.addColorStop(1, "rgba(5, 7, 12, 0.88)");
