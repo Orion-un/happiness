@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v9";
+const STORAGE_KEY = "happiness_100_days_save_v10";
 const EVAC_DAY = 100;
 const MIN_FLOOR = 1;
 const MAX_FLOOR = 25;
@@ -15,6 +15,42 @@ const ENTITY_SPRITES = {
   zombie: "images/zombie.png",
   survivor: "images/survivor.png"
 };
+
+const SPECIAL_ROOM_TYPES = [
+  {
+    key: "storage",
+    titlePrefix: "Кладовая",
+    bg: "#26231c",
+    gridColor: "rgba(218, 185, 118, 0.06)",
+    lootPool: ["food", "food", "money"],
+    lootCount: [3, 5],
+    zombieCount: [1, 3],
+    hpMod: 2,
+    survivorChance: 0.35
+  },
+  {
+    key: "medbay",
+    titlePrefix: "Медблок",
+    bg: "#18282c",
+    gridColor: "rgba(110, 215, 225, 0.06)",
+    lootPool: ["meds", "meds", "food"],
+    lootCount: [3, 5],
+    zombieCount: [2, 3],
+    hpMod: 4,
+    survivorChance: 0.5
+  },
+  {
+    key: "locked_room",
+    titlePrefix: "Запертая комната",
+    bg: "#2b1922",
+    gridColor: "rgba(235, 120, 150, 0.06)",
+    lootPool: ["money", "meds", "food"],
+    lootCount: [4, 6],
+    zombieCount: [3, 5],
+    hpMod: 8,
+    survivorChance: 0.4
+  }
+];
 
 const roomBgAssets = {};
 const entitySpriteAssets = {};
@@ -121,17 +157,38 @@ function randomPoint(marginX = 135, marginY = 105) {
   };
 }
 
-function generateLoot(count, pool) {
+function generateLoot(count, pool, rareBoost = false) {
   const list = [];
   for (let i = 0; i < count; i++) {
     const pos = randomPoint(145, 100);
     const kind = pickRandom(pool);
     if (kind === "money") {
-      list.push({ id: `m_${Math.random()}`, x: pos.x, y: pos.y, type: "money", amount: randInt(15, 45), taken: false });
+      list.push({
+        id: `m_${Math.random()}`,
+        x: pos.x,
+        y: pos.y,
+        type: "money",
+        amount: rareBoost ? randInt(30, 65) : randInt(15, 45),
+        taken: false
+      });
     } else if (kind === "food") {
-      list.push({ id: `f_${Math.random()}`, x: pos.x, y: pos.y, type: "food", amount: randInt(1, 2), taken: false });
+      list.push({
+        id: `f_${Math.random()}`,
+        x: pos.x,
+        y: pos.y,
+        type: "food",
+        amount: rareBoost ? randInt(2, 3) : randInt(1, 2),
+        taken: false
+      });
     } else {
-      list.push({ id: `a_${Math.random()}`, x: pos.x, y: pos.y, type: "meds", amount: 1, taken: false });
+      list.push({
+        id: `a_${Math.random()}`,
+        x: pos.x,
+        y: pos.y,
+        type: "meds",
+        amount: rareBoost && Math.random() < 0.35 ? 2 : 1,
+        taken: false
+      });
     }
   }
   return list;
@@ -179,14 +236,66 @@ function getFloorZoneLabel(floor) {
   return "Верхние этажи";
 }
 
+function createSpecialRoom(floor, baseZombieHp) {
+  const specTpl = pickRandom(SPECIAL_ROOM_TYPES);
+  const zCount = randInt(specTpl.zombieCount[0], specTpl.zombieCount[1]);
+  const lCount = randInt(specTpl.lootCount[0], specTpl.lootCount[1]);
+
+  return {
+    specType: specTpl.key,
+    name: `${specTpl.titlePrefix} (${floor} эт.)`,
+    floorLabel: `${floor} этаж · Особая комната`,
+    bg: specTpl.bg,
+    gridColor: specTpl.gridColor,
+    rareLoot: true,
+    lootPool: specTpl.lootPool,
+    maxLoot: specTpl.lootCount[1],
+    maxZombies: specTpl.zombieCount[1],
+    baseZombieHp: baseZombieHp + specTpl.hpMod,
+    doors: [
+      {
+        x: 20,
+        y: 190,
+        w: 40,
+        h: 80,
+        to: `hall_f${floor}`,
+        spawnX: 389,
+        spawnY: 110,
+        label: "← В коридор",
+        labelOffsetX: -10
+      }
+    ],
+    zombies: generateZombies(zCount, baseZombieHp + specTpl.hpMod, `f${floor}_sp_z`),
+    loot: generateLoot(lCount, specTpl.lootPool, true),
+    survivors: generateSurvivors(Math.random() < specTpl.survivorChance ? 1 : 0, `f${floor}_sp_s`)
+  };
+}
+
 function createFloorData(floor, homeFloor) {
   const isLower = floor <= 8;
   const isUpper = floor >= 18;
   const baseZombieHp = 28 + Math.floor(floor * 0.45);
+  const hasSpecialRoom = floor === homeFloor || Math.random() < 0.42;
+  const specialRoom = hasSpecialRoom ? createSpecialRoom(floor, baseZombieHp) : null;
+
   const hallDoors = [
     { x: 20, y: 190, w: 40, h: 80, to: "stairs", spawnX: 95, spawnY: 220, label: "← Лестница", labelOffsetX: -10 },
     { x: 740, y: 210, w: 40, h: 80, to: `neighbor_f${floor}`, spawnX: 90, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 }
   ];
+
+  if (specialRoom) {
+    hallDoors.push({
+      x: 360,
+      y: 404,
+      w: 80,
+      h: 36,
+      to: `special_f${floor}`,
+      spawnX: 95,
+      spawnY: 220,
+      label: `↓ ${specialRoom.name.split(" (")[0]}`,
+      labelOffsetX: -45
+    });
+  }
 
   if (floor === homeFloor) {
     hallDoors.push({
@@ -212,7 +321,7 @@ function createFloorData(floor, homeFloor) {
       gridColor: "rgba(180, 190, 225, 0.05)",
       doors: hallDoors,
       zombies: generateZombies(isLower ? randInt(2, 3) : isUpper ? randInt(2, 4) : randInt(1, 3), baseZombieHp, `f${floor}_h_z`),
-      loot: generateLoot(randInt(1, 3), ["money", "food", "meds"]),
+      loot: generateLoot(randInt(1, 3), ["money", "food", "meds"], false),
       survivors: generateSurvivors(Math.random() < 0.45 ? 1 : 0, `f${floor}_h_s`)
     },
     neighbor: {
@@ -224,9 +333,10 @@ function createFloorData(floor, homeFloor) {
         { x: 20, y: 190, w: 40, h: 80, to: `hall_f${floor}`, spawnX: 680, spawnY: 240, label: "← В коридор", labelOffsetX: -10 }
       ],
       zombies: generateZombies(randInt(2, 3), baseZombieHp + 4, `f${floor}_n_z`),
-      loot: generateLoot(randInt(2, 4), ["money", "meds", "food"]),
+      loot: generateLoot(randInt(2, 4), ["money", "meds", "food"], false),
       survivors: generateSurvivors(randInt(1, 2), `f${floor}_n_s`)
-    }
+    },
+    special: specialRoom
   };
 }
 
@@ -243,6 +353,9 @@ function ensureFloorRooms(world, floor, homeFloor, currentDay) {
   const floorObj = world.floors[clamped];
   world[`hall_f${clamped}`] = floorObj.hall;
   world[`neighbor_f${clamped}`] = floorObj.neighbor;
+  if (floorObj.special) {
+    world[`special_f${clamped}`] = floorObj.special;
+  }
   return floorObj;
 }
 
@@ -340,7 +453,7 @@ function syncStairsRoom(world, currentFloor, homeFloor) {
       gridColor: "rgba(140, 190, 210, 0.05)",
       doors: [],
       zombies: generateZombies(randInt(1, 2), 30, "st_init"),
-      loot: generateLoot(randInt(1, 2), ["money", "food"]),
+      loot: generateLoot(randInt(1, 2), ["money", "food"], false),
       survivors: []
     };
   }
@@ -363,7 +476,7 @@ function generateWorld(homeFloor, currentDay = 1) {
         { x: 740, y: 190, w: 40, h: 80, to: `hall_f${homeFloor}`, spawnX: 90, spawnY: 220, label: "В коридор →", labelOffsetX: -85 }
       ],
       zombies: [],
-      loot: generateLoot(randInt(0, 1), ["money", "food"]),
+      loot: generateLoot(randInt(0, 1), ["money", "food"], false),
       survivors: []
     },
     market: {
@@ -375,7 +488,7 @@ function generateWorld(homeFloor, currentDay = 1) {
         { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↓ На лестницу (1 эт.)", labelOffsetX: -55 }
       ],
       zombies: generateZombies(randInt(2, 4), 36, "mkt_z"),
-      loot: generateLoot(randInt(3, 5), ["food", "money", "meds"]),
+      loot: generateLoot(randInt(3, 5), ["food", "money", "meds"], false),
       survivors: generateSurvivors(randInt(1, 2), "mkt_s")
     },
     parking: {
@@ -387,7 +500,7 @@ function generateWorld(homeFloor, currentDay = 1) {
         { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↑ На лестницу (1 эт.)", labelOffsetX: -55 }
       ],
       zombies: generateZombies(randInt(3, 5), 40, "pkg_z"),
-      loot: generateLoot(randInt(3, 5), ["money", "meds", "food"]),
+      loot: generateLoot(randInt(3, 5), ["money", "meds", "food"], false),
       survivors: generateSurvivors(randInt(1, 2), "pkg_s")
     }
   };
@@ -401,13 +514,13 @@ function generateWorld(homeFloor, currentDay = 1) {
   return world;
 }
 
-function refreshRoomSuppliesAndSpawns(room, prefix, baseZombieHp, maxZombies = 5, maxLoot = 5, lootPool = ["money", "food", "meds"]) {
+function refreshRoomSuppliesAndSpawns(room, prefix, baseZombieHp, maxZombies = 5, maxLoot = 5, lootPool = ["money", "food", "meds"], rareLoot = false) {
   if (!room) return;
 
   room.loot = (room.loot || []).filter(item => !item.taken);
   const missingLoot = Math.max(0, maxLoot - room.loot.length);
-  if (missingLoot > 0 && Math.random() < 0.75) {
-    room.loot.push(...generateLoot(randInt(1, Math.min(2, missingLoot)), lootPool));
+  if (missingLoot > 0 && Math.random() < (rareLoot ? 0.85 : 0.75)) {
+    room.loot.push(...generateLoot(randInt(1, Math.min(2, missingLoot)), lootPool, rareLoot));
   }
 
   room.zombies = (room.zombies || []).filter(z => z.alive);
@@ -431,11 +544,11 @@ function refreshWorldOnNewDay(state) {
   const world = state.world;
   if (!world) return;
 
-  refreshRoomSuppliesAndSpawns(world.market, `d${state.day}_mkt`, 36 + Math.floor(state.day * 0.1), 5, 5, ["food", "money", "meds"]);
-  refreshRoomSuppliesAndSpawns(world.parking, `d${state.day}_pkg`, 40 + Math.floor(state.day * 0.12), 6, 5, ["money", "meds", "food"]);
+  refreshRoomSuppliesAndSpawns(world.market, `d${state.day}_mkt`, 36 + Math.floor(state.day * 0.1), 5, 5, ["food", "money", "meds"], false);
+  refreshRoomSuppliesAndSpawns(world.parking, `d${state.day}_pkg`, 40 + Math.floor(state.day * 0.12), 6, 5, ["money", "meds", "food"], false);
 
   if (world.stairs) {
-    refreshRoomSuppliesAndSpawns(world.stairs, `d${state.day}_st`, 31, 4, 3, ["money", "food", "meds"]);
+    refreshRoomSuppliesAndSpawns(world.stairs, `d${state.day}_st`, 31, 4, 3, ["money", "food", "meds"], false);
   }
 
   const floorKeys = Object.keys(world.floors || {});
@@ -444,8 +557,19 @@ function refreshWorldOnNewDay(state) {
     const fNum = Number(fKey);
     if (!floorObj) return;
     if (fNum === state.floor || Math.random() < 0.45) {
-      refreshRoomSuppliesAndSpawns(floorObj.hall, `d${state.day}_f${fNum}_h`, 28 + Math.floor(fNum * 0.45), 4, 4, ["money", "food", "meds"]);
-      refreshRoomSuppliesAndSpawns(floorObj.neighbor, `d${state.day}_f${fNum}_n`, 32 + Math.floor(fNum * 0.45), 4, 4, ["money", "meds", "food"]);
+      refreshRoomSuppliesAndSpawns(floorObj.hall, `d${state.day}_f${fNum}_h`, 28 + Math.floor(fNum * 0.45), 4, 4, ["money", "food", "meds"], false);
+      refreshRoomSuppliesAndSpawns(floorObj.neighbor, `d${state.day}_f${fNum}_n`, 32 + Math.floor(fNum * 0.45), 4, 4, ["money", "meds", "food"], false);
+      if (floorObj.special) {
+        refreshRoomSuppliesAndSpawns(
+          floorObj.special,
+          `d${state.day}_f${fNum}_sp`,
+          floorObj.special.baseZombieHp || 35,
+          floorObj.special.maxZombies || 4,
+          floorObj.special.maxLoot || 5,
+          floorObj.special.lootPool || ["money", "meds", "food"],
+          true
+        );
+      }
       floorObj.lastRefreshDay = state.day;
     }
   });
@@ -665,7 +789,11 @@ function rollDailyEvent() {
   if (roll < 0.72) {
     const randomFloor = randInt(MIN_FLOOR, MAX_FLOOR);
     const floorObj = ensureFloorRooms(state.world, randomFloor, state.floor, state.day);
-    const targetRoom = Math.random() < 0.6 ? floorObj.hall : floorObj.neighbor;
+    const targetRoom = floorObj.special && Math.random() < 0.3
+      ? floorObj.special
+      : Math.random() < 0.6
+      ? floorObj.hall
+      : floorObj.neighbor;
     const addedCount = randInt(1, 2);
     const spawned = generateZombies(addedCount, 30 + Math.floor(randomFloor * 0.4), `ev_${state.day}_f${randomFloor}`);
     targetRoom.zombies.push(...spawned);
@@ -858,7 +986,11 @@ function handleDoorTransition(door, p) {
     return true;
   }
 
-  if (door.to.startsWith("hall_f") || door.to.startsWith("neighbor_f")) {
+  if (
+    door.to.startsWith("hall_f") ||
+    door.to.startsWith("neighbor_f") ||
+    door.to.startsWith("special_f")
+  ) {
     const fMatch = Number(door.to.replace(/\D+/g, "")) || state.currentFloor;
     state.currentFloor = fMatch;
     ensureFloorRooms(state.world, fMatch, state.floor, state.day);
@@ -1011,7 +1143,7 @@ function drawRoomFloor(ctx, room, canvas, roomKey) {
     }
   }
 
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.strokeStyle = room.rareLoot ? "rgba(250, 204, 21, 0.28)" : "rgba(255, 255, 255, 0.14)";
   ctx.lineWidth = 3;
   ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
 }
@@ -1031,7 +1163,7 @@ function drawDoors(ctx, doors) {
 
     ctx.fillStyle = "#e6eef8";
     ctx.font = "bold 12px system-ui, sans-serif";
-    const textX = Math.max(14, Math.min(625, door.x + door.labelOffsetX));
+    const textX = Math.max(14, Math.min(615, door.x + door.labelOffsetX));
     const textY = door.y < 60 ? door.y + door.h + 16 : door.y - 8;
     ctx.fillText(door.label, textX, textY);
   });
