@@ -104,6 +104,11 @@ button:active {
   transform: scale(0.98);
 }
 
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 button.danger {
   background: #4a2328;
   border-color: #7d3942;
@@ -188,7 +193,7 @@ button.danger {
 }
 
 .modal-box {
-  width: 460px;
+  width: 480px;
   max-width: 100%;
   background: #1c212e;
   border: 1px solid #3c4763;
@@ -199,6 +204,29 @@ button.danger {
 .modal-footer {
   margin-top: 14px;
   text-align: right;
+}
+
+.replica {
+  background: #141822;
+  border-left: 3px solid #60a5fa;
+  padding: 10px 12px;
+  border-radius: 6px;
+  color: #e2e8f0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.choice-btn {
+  text-align: left;
+  padding: 10px 12px;
+  line-height: 1.35;
 }
 
 .shop-item {
