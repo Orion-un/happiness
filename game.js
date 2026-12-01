@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v2";
+const STORAGE_KEY = "happiness_100_days_save_v3";
 const EVAC_DAY = 100;
 
 const SHOP_ITEMS = [
@@ -55,7 +55,7 @@ function generateZombies(count, baseHp, prefix) {
   for (let i = 0; i < count; i++) {
     const pos = randomPoint(220, 95);
     list.push({
-      id: `${prefix}_${i}`,
+      id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
       y: pos.y,
       hp: baseHp + randInt(-5, 10),
@@ -70,7 +70,7 @@ function generateSurvivors(count, prefix) {
   for (let i = 0; i < count; i++) {
     const pos = randomPoint(240, 100);
     list.push({
-      id: `${prefix}_${i}`,
+      id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
       y: pos.y,
       rescued: false,
@@ -179,6 +179,8 @@ function createInitialState() {
     meds: 1 + condition.medsBonus,
     rescuedCount: 0,
     pendingOrders: [],
+    blackoutDays: 0,
+    quarantineDays: 0,
     room: "home",
     player: { x: 110, y: 220, size: 22, speed: 3.4 },
     world: generateWorld(floor),
@@ -194,7 +196,14 @@ const keys = {};
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        blackoutDays: 0,
+        quarantineDays: 0,
+        ...parsed
+      };
+    }
   } catch (e) {}
   return createInitialState();
 }
@@ -211,6 +220,20 @@ function log(msg) {
   saveState();
 }
 
+function getStatusTagsHtml() {
+  const tags = [];
+  if (state.blackoutDays > 0) {
+    tags.push(`<span class="tag-warn">⚡ Отключение света (${state.blackoutDays} дн.)</span>`);
+  }
+  if (state.quarantineDays > 0) {
+    tags.push(`<span class="tag-alert">🚧 Жёсткий карантин (${state.quarantineDays} дн.)</span>`);
+  }
+  if (tags.length === 0) {
+    tags.push(`<span class="tag-ok">Режим: обычный карантин</span>`);
+  }
+  return tags.join(" &nbsp;|&nbsp; ");
+}
+
 function updateHUD() {
   const daysLeft = Math.max(0, EVAC_DAY - state.day);
   document.getElementById("statsBar").innerHTML = `
@@ -221,9 +244,53 @@ function updateHUD() {
   `;
   document.getElementById("aptInfoBar").innerHTML = `
     <span>Убежище: <b>Квартира №${state.aptNum}</b> (${state.floor} этаж, ${state.aptType})</span>
-    <span>Состояние: <b>${state.conditionLabel}</b></span>
+    <span>${getStatusTagsHtml()}</span>
   `;
   document.getElementById("logBox").textContent = state.lastLog;
+}
+
+function rollDailyEvent() {
+  const outsideFloor = state.room === "stairs" || state.room === "market" || state.room === "parking";
+  let quarantinePenaltyText = "";
+
+  if (state.quarantineDays > 0 && outsideFloor) {
+    state.hp = Math.max(0, state.hp - 10);
+    quarantinePenaltyText = " Из-за жёсткого карантина за пределами этажа вы получили -10 HP.";
+  }
+
+  if (state.blackoutDays > 0) state.blackoutDays -= 1;
+  if (state.quarantineDays > 0) state.quarantineDays -= 1;
+
+  const roll = Math.random();
+
+  if (roll < 0.24) {
+    const days = randInt(1, 2);
+    state.blackoutDays = Math.max(state.blackoutDays, days);
+    return `Событие: отключили свет (на ${days} дн.)! Темно, ноутбук в квартире не работает без питания.${quarantinePenaltyText}`;
+  }
+
+  if (roll < 0.46) {
+    const days = randInt(1, 2);
+    state.quarantineDays = Math.max(state.quarantineDays, days);
+    return `Событие: введён жёсткий карантин (на ${days} дн.)! На лестнице, в магазине и паркинге стало опаснее.${quarantinePenaltyText}`;
+  }
+
+  if (roll < 0.72) {
+    const targetRooms = ["hall", "neighbor", "stairs"];
+    const chosenRoomKey = pickRandom(targetRooms);
+    const addedCount = randInt(1, 2);
+    const spawned = generateZombies(addedCount, 32, `ev_${state.day}`);
+    state.world[chosenRoomKey].zombies.push(...spawned);
+    return `Событие: в локации «${state.world[chosenRoomKey].name}» появились новые зомби (+${addedCount})!${quarantinePenaltyText}`;
+  }
+
+  if (roll < 0.86) {
+    const bonusMoney = randInt(10, 25);
+    state.money += bonusMoney;
+    return `Событие: у двери квартиры вы нашли оставленный свёрток (+${bonusMoney} ₽).${quarantinePenaltyText}`;
+  }
+
+  return `Ночь прошла относительно спокойно.${quarantinePenaltyText}`;
 }
 
 function nextDay() {
@@ -237,13 +304,13 @@ function nextDay() {
   }
 
   state.day += 1;
-  let lostFood = false;
+  let foodMsg = "";
 
   if (state.food > 0) {
     state.food -= 1;
   } else {
     state.hp -= 15;
-    lostFood = true;
+    foodMsg = " Не хватило еды на ночь (-15 HP).";
   }
 
   const arrived = [];
@@ -258,21 +325,18 @@ function nextDay() {
     return true;
   });
 
+  const eventMsg = rollDailyEvent();
+  const deliveryMsg = arrived.length > 0 ? ` Доставлено: ${arrived.join(", ")}.` : "";
+
   if (state.hp <= 0) {
     state.hp = 0;
     state.gameOver = true;
-    log(`Вы погибли на ${state.day}-й день. Нажмите «Новая игра», чтобы попробовать снова.`);
+    log(`Вы погибли на ${state.day}-й день.${foodMsg}${eventMsg}`);
   } else if (state.day === EVAC_DAY) {
     state.evacuated = true;
     log(`ДЕНЬ 100! Эвакуация у подъезда! Спасённых выживших: ${state.rescuedCount}.`);
-  } else if (lostFood && arrived.length > 0) {
-    log(`День ${state.day}: без еды (-15 HP). Доставлено с ноутбука: ${arrived.join(", ")}.`);
-  } else if (lostFood) {
-    log(`День ${state.day}: не хватило еды на ночь — вы потеряли 15 HP!`);
-  } else if (arrived.length > 0) {
-    log(`День ${state.day}: доставлено с ноутбука: ${arrived.join(", ")}.`);
   } else {
-    log(`Наступил день ${state.day}. Вы переночевали в квартире №${state.aptNum}.`);
+    log(`День ${state.day}.${foodMsg}${deliveryMsg} ${eventMsg}`.trim());
   }
 
   updateHUD();
@@ -291,6 +355,9 @@ function healPlayer() {
 function openLaptop() {
   if (state.room !== "home") {
     return log("Ноутбук остался дома — вернитесь в свою квартиру.");
+  }
+  if (state.blackoutDays > 0) {
+    return log("Нет электричества — ноутбук не включается до восстановления света.");
   }
   document.getElementById("modalMoney").textContent = state.money;
   const list = document.getElementById("shopList");
@@ -421,14 +488,17 @@ function update() {
     }
   });
 
+  const enemySpeed = state.quarantineDays > 0 ? 1.45 : 1.15;
+  const hitChance = state.quarantineDays > 0 ? 0.045 : 0.03;
+
   room.zombies.forEach(z => {
     if (!z.alive) return;
     const dist = Math.hypot(p.x - z.x, p.y - z.y);
     if (dist < 195 && dist > 4) {
-      z.x += ((p.x - z.x) / dist) * 1.15;
-      z.y += ((p.y - z.y) / dist) * 1.15;
+      z.x += ((p.x - z.x) / dist) * enemySpeed;
+      z.y += ((p.y - z.y) / dist) * enemySpeed;
     }
-    if (dist < 24 && Math.random() < 0.03) {
+    if (dist < 24 && Math.random() < hitChance) {
       state.hp = Math.max(0, state.hp - 6);
       if (state.hp === 0) {
         state.gameOver = true;
@@ -464,11 +534,11 @@ function draw() {
   });
 
   if (room.laptop) {
-    ctx.fillStyle = "#48b5a3";
+    ctx.fillStyle = state.blackoutDays > 0 ? "#475569" : "#48b5a3";
     ctx.fillRect(room.laptop.x, room.laptop.y, room.laptop.w, room.laptop.h);
     ctx.fillStyle = "#d8fff8";
     ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText("Ноутбук [E]", room.laptop.x - 14, room.laptop.y - 8);
+    ctx.fillText(state.blackoutDays > 0 ? "Нет света" : "Ноутбук [E]", room.laptop.x - 16, room.laptop.y - 8);
   }
 
   room.loot.forEach(item => {
@@ -511,6 +581,16 @@ function draw() {
   ctx.fillStyle = "#dcfce7";
   ctx.font = "11px system-ui, sans-serif";
   ctx.fillText("Вы", p.x + 3, p.y - 6);
+
+  if (state.blackoutDays > 0) {
+    const px = p.x + p.size / 2;
+    const py = p.y + p.size / 2;
+    const grad = ctx.createRadialGradient(px, py, 35, px, py, 165);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+    grad.addColorStop(1, "rgba(5, 7, 12, 0.88)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
 }
 
 function loop() {
