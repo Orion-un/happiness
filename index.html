@@ -2,67 +2,62 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Счастье: 100 дней до эвакуации</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Счастье — 100 дней карантина</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="topbar" id="statsBar"></div>
-  <div class="subbar" id="aptInfoBar"></div>
+  <div class="app">
+    <div id="statsBar" class="bar"></div>
+    <div id="aptInfoBar" class="bar subbar"></div>
 
-  <div class="game-wrap">
-    <canvas id="game" width="800" height="460"></canvas>
+    <div class="canvas-wrap">
+      <canvas id="game" width="800" height="460"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="btnAttack">Атаковать (Пробел / F)</button>
+      <button id="btnHeal">Аптечка</button>
+      <button id="btnSuppressant">Подавитель [Q]</button>
+      <button id="btnReinforceDoor">Укрепить дверь [R]</button>
+      <button id="btnLaptop">Ноутбук [E]</button>
+      <button id="btnNextDay">Следующий день</button>
+      <button id="btnReset">Новая игра</button>
+    </div>
+
+    <div class="touch-pad" id="touchPad">
+      <div class="dpad">
+        <button class="pad-btn up" data-key="KeyW">▲</button>
+        <button class="pad-btn left" data-key="KeyA">◀</button>
+        <button class="pad-btn down" data-key="KeyS">▼</button>
+        <button class="pad-btn right" data-key="KeyD">▶</button>
+      </div>
+      <div class="action-pad">
+        <button class="pad-act" id="padAttackBtn">Удар</button>
+        <button class="pad-act" id="padLaptopBtn">Ноутбук</button>
+      </div>
+    </div>
+
+    <div id="logBox" class="log"></div>
   </div>
 
-  <div class="controls">
-    <div class="action-buttons">
-      <button id="btnNextDay">Переночевать (+1 день)</button>
-      <button id="btnHeal">Полечиться (1 аптечка)</button>
-      <button id="btnLaptop">Ноутбук заказов [E]</button>
-      <button id="btnAttack">Удар [F]</button>
-    </div>
-    <div>
-      <button class="danger" id="btnReset">Новая игра</button>
-    </div>
-  </div>
-
-  <div class="mobile-pad" id="mobilePad" aria-label="Управление с телефона">
-    <div class="dpad">
-      <button class="pad-btn up" data-key="ArrowUp">▲</button>
-      <button class="pad-btn left" data-key="ArrowLeft">◀</button>
-      <button class="pad-btn down" data-key="ArrowDown">▼</button>
-      <button class="pad-btn right" data-key="ArrowRight">▶</button>
-    </div>
-    <div class="pad-actions">
-      <button class="pad-action" id="padAttackBtn">Удар</button>
-      <button class="pad-action" id="padLaptopBtn">Ноутбук</button>
-    </div>
-  </div>
-
-  <div class="log" id="logBox">Загрузка...</div>
-  <div class="hint desktop-hint">
-    Управление: WASD или Стрелки — идти, Пробел / F — удар по зомби рядом, E — открыть ноутбук (в своей квартире).
-  </div>
-
-  <!-- Модальное окно ноутбука -->
-  <div class="modal" id="laptopModal">
-    <div class="modal-box">
-      <h3 style="margin-top: 0;">Портативный ноутбук карантина</h3>
-      <p class="hint">Заказы доставляются утром следующего дня. Ваши деньги: <span id="modalMoney">0</span> ₽</p>
-      <div id="shopList"></div>
-      <div class="modal-footer">
+  <div id="laptopModal" class="modal">
+    <div class="modal-card">
+      <h3>Ноутбук — Заказ припасов</h3>
+      <p class="hint">Баланс: <b><span id="modalMoney">0</span> ₽</b>. Доставка занимает 1 день (не работает при отключении света).</p>
+      <div id="shopList" class="shop-list"></div>
+      <div class="modal-actions">
         <button id="btnCloseModal">Закрыть</button>
       </div>
     </div>
   </div>
 
-  <!-- Модальное окно встречи с выжившим -->
-  <div class="modal" id="survivorModal">
-    <div class="modal-box">
-      <h3 style="margin-top: 0;" id="survivorTitle">Выживший</h3>
+  <div id="survivorModal" class="modal">
+    <div class="modal-card">
+      <h3 id="survivorTitle">Встреча с выжившим</h3>
       <p id="survivorReplica" class="replica"></p>
-      <p class="hint" id="survivorStatusHint"></p>
-      <div class="choice-list" id="survivorChoices"></div>
+      <p id="survivorStatusHint" class="hint"></p>
+      <div id="survivorChoices" class="choices-list"></div>
     </div>
   </div>
 
