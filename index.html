@@ -44,6 +44,7 @@
     Управление: WASD или Стрелки — идти, Пробел / F — удар по зомби рядом, E — открыть ноутбук (в своей квартире).
   </div>
 
+  <!-- Модальное окно ноутбука -->
   <div class="modal" id="laptopModal">
     <div class="modal-box">
       <h3 style="margin-top: 0;">Портативный ноутбук карантина</h3>
@@ -52,6 +53,16 @@
       <div class="modal-footer">
         <button id="btnCloseModal">Закрыть</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно встречи с выжившим -->
+  <div class="modal" id="survivorModal">
+    <div class="modal-box">
+      <h3 style="margin-top: 0;" id="survivorTitle">Выживший</h3>
+      <p id="survivorReplica" class="replica"></p>
+      <p class="hint" id="survivorStatusHint"></p>
+      <div class="choice-list" id="survivorChoices"></div>
     </div>
   </div>
 
