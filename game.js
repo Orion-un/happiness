@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v3";
+const STORAGE_KEY = "happiness_100_days_save_v4";
 const EVAC_DAY = 100;
 
 const SHOP_ITEMS = [
@@ -27,7 +27,7 @@ function pickRandom(arr) {
   return arr[randInt(0, arr.length - 1)];
 }
 
-function randomPoint(marginX = 110, marginY = 90) {
+function randomPoint(marginX = 130, marginY = 105) {
   return {
     x: randInt(marginX, 800 - marginX),
     y: randInt(marginY, 460 - marginY)
@@ -37,7 +37,7 @@ function randomPoint(marginX = 110, marginY = 90) {
 function generateLoot(count, pool) {
   const list = [];
   for (let i = 0; i < count; i++) {
-    const pos = randomPoint(130, 85);
+    const pos = randomPoint(145, 100);
     const kind = pickRandom(pool);
     if (kind === "money") {
       list.push({ id: `m_${Math.random()}`, x: pos.x, y: pos.y, type: "money", amount: randInt(15, 45), taken: false });
@@ -53,7 +53,7 @@ function generateLoot(count, pool) {
 function generateZombies(count, baseHp, prefix) {
   const list = [];
   for (let i = 0; i < count; i++) {
-    const pos = randomPoint(220, 95);
+    const pos = randomPoint(220, 115);
     list.push({
       id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
@@ -68,7 +68,7 @@ function generateZombies(count, baseHp, prefix) {
 function generateSurvivors(count, prefix) {
   const list = [];
   for (let i = 0; i < count; i++) {
-    const pos = randomPoint(240, 100);
+    const pos = randomPoint(240, 120);
     list.push({
       id: `${prefix}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       x: pos.x,
@@ -91,7 +91,7 @@ function generateWorld(floor) {
       bg: "#1d2736",
       laptop: { x: 180, y: 120, w: 36, h: 28 },
       doors: [
-        { x: 740, y: 190, w: 40, h: 80, to: "hall", spawnX: 85, spawnY: 220, label: "В коридор →", labelOffsetX: -85 }
+        { x: 740, y: 190, w: 40, h: 80, to: "hall", spawnX: 90, spawnY: 220, label: "В коридор →", labelOffsetX: -85 }
       ],
       zombies: [],
       loot: generateLoot(randInt(0, 1), ["money", "food"]),
@@ -102,9 +102,9 @@ function generateWorld(floor) {
       floorLabel: `${floor} этаж`,
       bg: "#23222c",
       doors: [
-        { x: 20, y: 190, w: 40, h: 80, to: "home", spawnX: 690, spawnY: 220, label: "← Квартира", labelOffsetX: -10 },
-        { x: 740, y: 90, w: 40, h: 75, to: "neighbor", spawnX: 85, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 },
-        { x: 740, y: 295, w: 40, h: 75, to: "stairs", spawnX: 85, spawnY: 220, label: "Лестница →", labelOffsetX: -85 }
+        { x: 20, y: 190, w: 40, h: 80, to: "home", spawnX: 685, spawnY: 220, label: "← Квартира", labelOffsetX: -10 },
+        { x: 740, y: 85, w: 40, h: 75, to: "neighbor", spawnX: 90, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 },
+        { x: 740, y: 300, w: 40, h: 75, to: "stairs", spawnX: 90, spawnY: 220, label: "Лестница →", labelOffsetX: -85 }
       ],
       zombies: generateZombies(isLowerFloor ? randInt(2, 3) : randInt(1, 2), 28, "hall_z"),
       loot: generateLoot(randInt(1, 3), ["money", "food", "meds"]),
@@ -115,7 +115,7 @@ function generateWorld(floor) {
       floorLabel: `${floor} этаж`,
       bg: "#291e24",
       doors: [
-        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 685, spawnY: 130, label: "← В коридор", labelOffsetX: -10 }
+        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 680, spawnY: 120, label: "← В коридор", labelOffsetX: -10 }
       ],
       zombies: generateZombies(randInt(2, 3), 34, "nbr_z"),
       loot: generateLoot(randInt(2, 4), ["money", "meds", "food"]),
@@ -126,9 +126,9 @@ function generateWorld(floor) {
       floorLabel: `Этажи 1–25 (ваш: ${floor})`,
       bg: "#20262b",
       doors: [
-        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 685, spawnY: 325, label: "← На этаж", labelOffsetX: -10 },
-        { x: 360, y: 20, w: 80, h: 36, to: "market", spawnX: 400, spawnY: 390, label: "↑ 1 эт. Супермаркет", labelOffsetX: -45 },
-        { x: 360, y: 404, w: 80, h: 36, to: "parking", spawnX: 400, spawnY: 75, label: "↓ Паркинг", labelOffsetX: -25 }
+        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 680, spawnY: 330, label: "← На этаж", labelOffsetX: -10 },
+        { x: 360, y: 20, w: 80, h: 36, to: "market", spawnX: 389, spawnY: 325, label: "↑ 1 эт. Супермаркет", labelOffsetX: -45 },
+        { x: 360, y: 404, w: 80, h: 36, to: "parking", spawnX: 389, spawnY: 105, label: "↓ Паркинг", labelOffsetX: -25 }
       ],
       zombies: generateZombies(randInt(1, 3), 30, "st_z"),
       loot: generateLoot(randInt(1, 2), ["money", "food"]),
@@ -139,7 +139,7 @@ function generateWorld(floor) {
       floorLabel: "1 этаж",
       bg: "#1f2b24",
       doors: [
-        { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 400, spawnY: 75, label: "↓ На лестницу", labelOffsetX: -35 }
+        { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 105, label: "↓ На лестницу", labelOffsetX: -35 }
       ],
       zombies: generateZombies(isUpperFloor ? randInt(3, 4) : randInt(2, 4), 36, "mkt_z"),
       loot: generateLoot(randInt(3, 5), ["food", "money", "meds"]),
@@ -150,7 +150,7 @@ function generateWorld(floor) {
       floorLabel: "Уровень -1",
       bg: "#26211c",
       doors: [
-        { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 400, spawnY: 385, label: "↑ На лестницу", labelOffsetX: -35 }
+        { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 325, label: "↑ На лестницу", labelOffsetX: -35 }
       ],
       zombies: generateZombies(randInt(3, 5), 40, "pkg_z"),
       loot: generateLoot(randInt(3, 5), ["money", "meds", "food"]),
@@ -182,7 +182,7 @@ function createInitialState() {
     blackoutDays: 0,
     quarantineDays: 0,
     room: "home",
-    player: { x: 110, y: 220, size: 22, speed: 3.4 },
+    player: { x: 110, y: 220, size: 22, speed: 3.6 },
     world: generateWorld(floor),
     gameOver: false,
     evacuated: false,
@@ -191,6 +191,7 @@ function createInitialState() {
 }
 
 let state = loadState();
+let doorCooldown = 0;
 const keys = {};
 
 function loadState() {
@@ -405,7 +406,7 @@ function attackNearby() {
   room.zombies.forEach(z => {
     if (!z.alive) return;
     const dist = Math.hypot(z.x - p.x, z.y - p.y);
-    if (dist < 58) {
+    if (dist < 62) {
       hitAny = true;
       z.hp -= state.atk;
       if (z.hp <= 0) {
@@ -428,6 +429,7 @@ function rectsOverlap(a, b) {
 }
 
 function update() {
+  if (doorCooldown > 0) doorCooldown -= 1;
   if (state.gameOver || state.evacuated) return;
   if (document.getElementById("laptopModal").classList.contains("open")) return;
 
@@ -447,16 +449,21 @@ function update() {
   p.y = Math.max(12, Math.min(460 - p.size - 12, p.y + dy * p.speed));
 
   const room = state.world[state.room];
+  if (!room) return;
+
   const pBox = { x: p.x, y: p.y, size: p.size };
 
-  for (const door of room.doors) {
-    if (rectsOverlap(pBox, door)) {
-      state.room = door.to;
-      p.x = door.spawnX;
-      p.y = door.spawnY;
-      log(`Вы перешли в локацию: «${state.world[state.room].name}».`);
-      updateHUD();
-      return;
+  if (doorCooldown === 0 && room.doors) {
+    for (const door of room.doors) {
+      if (rectsOverlap(pBox, door) && state.world[door.to]) {
+        state.room = door.to;
+        p.x = door.spawnX;
+        p.y = door.spawnY;
+        doorCooldown = 18;
+        log(`Вы перешли в локацию: «${state.world[state.room].name}».`);
+        updateHUD();
+        return;
+      }
     }
   }
 
@@ -514,7 +521,7 @@ function update() {
 function draw() {
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
-  const room = state.world[state.room];
+  const room = state.world[state.room] || state.world.home;
 
   ctx.fillStyle = room.bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -523,12 +530,12 @@ function draw() {
   ctx.font = "bold 16px system-ui, sans-serif";
   ctx.fillText(`${room.name} (${room.floorLabel}) — День ${state.day}/${EVAC_DAY}`, 20, 32);
 
-  room.doors.forEach(door => {
+  (room.doors || []).forEach(door => {
     ctx.fillStyle = "#3b6998";
     ctx.fillRect(door.x, door.y, door.w, door.h);
     ctx.fillStyle = "#e6eef8";
     ctx.font = "12px system-ui, sans-serif";
-    const textX = Math.max(12, Math.min(680, door.x + door.labelOffsetX));
+    const textX = Math.max(12, Math.min(660, door.x + door.labelOffsetX));
     const textY = door.y < 60 ? door.y + door.h + 15 : door.y - 8;
     ctx.fillText(door.label, textX, textY);
   });
@@ -541,7 +548,7 @@ function draw() {
     ctx.fillText(state.blackoutDays > 0 ? "Нет света" : "Ноутбук [E]", room.laptop.x - 16, room.laptop.y - 8);
   }
 
-  room.loot.forEach(item => {
+  (room.loot || []).forEach(item => {
     if (item.taken) return;
     if (item.type === "money") ctx.fillStyle = "#f2c14e";
     else if (item.type === "food") ctx.fillStyle = "#fb923c";
@@ -557,7 +564,7 @@ function draw() {
     ctx.fillText(label, item.x - 18, item.y - 14);
   });
 
-  room.survivors.forEach(s => {
+  (room.survivors || []).forEach(s => {
     if (s.rescued) return;
     ctx.fillStyle = "#60a5fa";
     ctx.fillRect(s.x - 10, s.y - 10, 20, 20);
@@ -566,7 +573,7 @@ function draw() {
     ctx.fillText(s.name, s.x - 22, s.y - 15);
   });
 
-  room.zombies.forEach(z => {
+  (room.zombies || []).forEach(z => {
     if (!z.alive) return;
     ctx.fillStyle = "#e05260";
     ctx.fillRect(z.x - 11, z.y - 11, 22, 22);
@@ -614,6 +621,32 @@ window.addEventListener("keyup", e => {
   keys[e.code] = false;
 });
 
+document.querySelectorAll(".pad-btn").forEach(btn => {
+  const keyCode = btn.getAttribute("data-key");
+  const press = e => {
+    e.preventDefault();
+    keys[keyCode] = true;
+  };
+  const release = e => {
+    e.preventDefault();
+    keys[keyCode] = false;
+  };
+  btn.addEventListener("pointerdown", press);
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointerleave", release);
+  btn.addEventListener("pointercancel", release);
+});
+
+document.getElementById("btnAttack").onclick = attackNearby;
+document.getElementById("padAttackBtn").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  attackNearby();
+});
+document.getElementById("padLaptopBtn").addEventListener("pointerdown", e => {
+  e.preventDefault();
+  openLaptop();
+});
+
 document.getElementById("btnNextDay").onclick = nextDay;
 document.getElementById("btnHeal").onclick = healPlayer;
 document.getElementById("btnLaptop").onclick = openLaptop;
@@ -621,6 +654,7 @@ document.getElementById("btnCloseModal").onclick = closeLaptop;
 document.getElementById("btnReset").onclick = () => {
   localStorage.removeItem(STORAGE_KEY);
   state = createInitialState();
+  doorCooldown = 0;
   updateHUD();
   log(state.lastLog);
 };
