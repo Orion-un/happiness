@@ -11,10 +11,11 @@ body {
   flex-direction: column;
   align-items: center;
   padding: 14px;
-  gap: 10px;
+  gap: 8px;
 }
 
-.topbar {
+.topbar,
+.subbar {
   width: 800px;
   max-width: 100%;
   display: flex;
@@ -26,6 +27,13 @@ body {
   border-radius: 10px;
   border: 1px solid #2b3142;
   font-size: 14px;
+}
+
+.subbar {
+  background: #161a24;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: #b7c3db;
 }
 
 .game-wrap {
