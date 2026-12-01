@@ -702,6 +702,62 @@ let elevatorOpen = false;
 let elevatorButtons = [];
 const keys = {};
 
+const stickState = {
+  active: false,
+  pointerId: null,
+  x: 0,
+  y: 0
+};
+
+const joystickBase = document.getElementById("joystickBase");
+const joystickKnob = document.getElementById("joystickKnob");
+
+function setKnobOffset(ox, oy) {
+  if (!joystickKnob) return;
+  joystickKnob.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
+}
+
+function resetJoystick() {
+  stickState.active = false;
+  stickState.pointerId = null;
+  stickState.x = 0;
+  stickState.y = 0;
+  if (joystickBase) {
+    joystickBase.classList.remove("active");
+  }
+  setKnobOffset(0, 0);
+}
+
+function updateJoystickFromClientPoint(clientX, clientY) {
+  if (!joystickBase) return;
+  const rect = joystickBase.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxRadius = Math.max(24, rect.width * 0.34);
+
+  let rawX = clientX - cx;
+  let rawY = clientY - cy;
+  const dist = Math.hypot(rawX, rawY);
+
+  if (dist > maxRadius && dist > 0) {
+    rawX = (rawX / dist) * maxRadius;
+    rawY = (rawY / dist) * maxRadius;
+  }
+
+  setKnobOffset(rawX, rawY);
+
+  const deadzone = 7;
+  if (dist < deadzone) {
+    stickState.x = 0;
+    stickState.y = 0;
+  } else {
+    const norm = Math.min(1, (dist - deadzone) / (maxRadius - deadzone));
+    const angle = Math.atan2(clientY - cy, clientX - cx);
+    stickState.x = Math.cos(angle) * norm;
+    stickState.y = Math.sin(angle) * norm;
+  }
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -821,6 +877,7 @@ function openElevator() {
   if (state.blackoutDays > 0) {
     return log("Лифт обесточен из-за отключения света — спускайтесь/поднимайтесь по лестнице.");
   }
+  resetJoystick();
   Object.keys(keys).forEach(k => {
     keys[k] = false;
   });
@@ -928,6 +985,7 @@ function updateHUD() {
 
 function openSurvivorModal(survivor) {
   activeSurvivorRef = survivor;
+  resetJoystick();
   Object.keys(keys).forEach(k => {
     keys[k] = false;
   });
@@ -1131,6 +1189,7 @@ function openLaptop() {
   if (state.blackoutDays > 0) {
     return log("Нет электричества — ноутбук не включается до восстановления света.");
   }
+  resetJoystick();
   document.getElementById("modalMoney").textContent = state.money;
   const list = document.getElementById("shopList");
   list.innerHTML = "";
@@ -1277,7 +1336,10 @@ function update() {
   if (doorCooldown > 0) doorCooldown -= 1;
   if (state.player.attackAnim > 0) state.player.attackAnim -= 1;
   if (state.noise > 0) state.noise = Math.max(0, state.noise - 0.12);
-  if (state.gameOver || state.evacuated || isAnyModalOpen()) return;
+  if (state.gameOver || state.evacuated || isAnyModalOpen()) {
+    if (stickState.active) resetJoystick();
+    return;
+  }
 
   const p = state.player;
   let dx = 0, dy = 0;
@@ -1286,16 +1348,22 @@ function update() {
   if (keys["ArrowUp"] || keys["KeyW"]) dy -= 1;
   if (keys["ArrowDown"] || keys["KeyS"]) dy += 1;
 
-  if (dx !== 0 && dy !== 0) {
-    dx *= Math.SQRT1_2;
-    dy *= Math.SQRT1_2;
+  if (stickState.active) {
+    dx += stickState.x;
+    dy += stickState.y;
   }
 
-  if (dx !== 0 || dy !== 0) {
+  const mag = Math.hypot(dx, dy);
+  if (mag > 1) {
+    dx /= mag;
+    dy /= mag;
+  }
+
+  if (mag > 0.05) {
     p.facingX = dx;
     p.facingY = dy;
     p.animTimer += 0.22;
-    state.noise = Math.min(100, state.noise + 0.35);
+    state.noise = Math.min(100, state.noise + 0.35 * Math.min(1, mag));
   } else {
     p.animTimer = 0;
   }
@@ -1878,6 +1946,46 @@ document.getElementById("game").addEventListener("pointerdown", e => {
   }
 });
 
+if (joystickBase) {
+  joystickBase.addEventListener("pointerdown", e => {
+    if (isAnyModalOpen() || state.gameOver || state.evacuated) return;
+    e.preventDefault();
+    stickState.active = true;
+    stickState.pointerId = e.pointerId;
+    joystickBase.classList.add("active");
+    if (joystickBase.setPointerCapture) {
+      try {
+        joystickBase.setPointerCapture(e.pointerId);
+      } catch (err) {}
+    }
+    updateJoystickFromClientPoint(e.clientX, e.clientY);
+  });
+
+  joystickBase.addEventListener("pointermove", e => {
+    if (!stickState.active || e.pointerId !== stickState.pointerId) return;
+    if (isAnyModalOpen()) {
+      resetJoystick();
+      return;
+    }
+    e.preventDefault();
+    updateJoystickFromClientPoint(e.clientX, e.clientY);
+  });
+
+  const endStick = e => {
+    if (!stickState.active) return;
+    if (e && e.pointerId !== undefined && stickState.pointerId !== null && e.pointerId !== stickState.pointerId) {
+      return;
+    }
+    if (e && e.preventDefault) e.preventDefault();
+    resetJoystick();
+  };
+
+  joystickBase.addEventListener("pointerup", endStick);
+  joystickBase.addEventListener("pointercancel", endStick);
+  window.addEventListener("pointerup", endStick);
+  window.addEventListener("pointercancel", endStick);
+}
+
 window.addEventListener("keydown", e => {
   if (elevatorOpen) {
     if (e.code === "Escape") {
@@ -1906,23 +2014,6 @@ window.addEventListener("keyup", e => {
   keys[e.code] = false;
 });
 
-document.querySelectorAll(".pad-btn").forEach(btn => {
-  const keyCode = btn.getAttribute("data-key");
-  const press = e => {
-    if (isAnyModalOpen()) return;
-    e.preventDefault();
-    keys[keyCode] = true;
-  };
-  const release = e => {
-    e.preventDefault();
-    keys[keyCode] = false;
-  };
-  btn.addEventListener("pointerdown", press);
-  btn.addEventListener("pointerup", release);
-  btn.addEventListener("pointerleave", release);
-  btn.addEventListener("pointercancel", release);
-});
-
 document.getElementById("btnAttack").onclick = attackNearby;
 document.getElementById("padAttackBtn").addEventListener("pointerdown", e => {
   e.preventDefault();
@@ -1943,6 +2034,7 @@ document.getElementById("btnReset").onclick = () => {
   localStorage.removeItem(STORAGE_KEY);
   state = createInitialState();
   doorCooldown = 0;
+  resetJoystick();
   closeElevator();
   closeSurvivorModal();
   updateHUD();
