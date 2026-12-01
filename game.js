@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v1";
+const STORAGE_KEY = "happiness_100_days_save_v2";
 const EVAC_DAY = 100;
 
 const SHOP_ITEMS = [
@@ -7,76 +7,184 @@ const SHOP_ITEMS = [
   { id: "weapon", name: "Усиление оружия", price: 50, desc: "+8 урона по зомби", key: "atkBonus", qty: 8 }
 ];
 
-const ROOMS = {
-  home: {
-    name: "Ваша квартира",
-    bg: "#1d2736",
-    doorTo: "hall",
-    doorLabel: "Выход в коридор →",
-    doorRect: { x: 740, y: 190, w: 40, h: 80 },
-    laptop: { x: 180, y: 120, w: 36, h: 28 },
-    zombies: [],
-    loot: [],
-    survivors: []
-  },
-  hall: {
-    name: "Коридор этажа",
-    bg: "#23222c",
-    doorTo: "home",
-    doorLabel: "← В квартиру",
-    doorRect: { x: 20, y: 190, w: 40, h: 80 },
-    nextRoom: "neighbor",
-    nextRect: { x: 740, y: 190, w: 40, h: 80 },
-    nextLabel: "Соседняя кв. →",
-    zombies: [
-      { id: "z1", x: 420, y: 220, hp: 30, alive: true }
-    ],
-    loot: [
-      { id: "l1", x: 540, y: 120, type: "money", amount: 25, taken: false }
-    ],
-    survivors: []
-  },
-  neighbor: {
-    name: "Соседняя квартира",
-    bg: "#291e24",
-    doorTo: "hall",
-    doorLabel: "← В коридор",
-    doorRect: { x: 20, y: 190, w: 40, h: 80 },
-    zombies: [
-      { id: "z2", x: 380, y: 160, hp: 35, alive: true },
-      { id: "z3", x: 520, y: 290, hp: 35, alive: true }
-    ],
-    loot: [
-      { id: "l2", x: 630, y: 110, type: "meds", amount: 1, taken: false },
-      { id: "l3", x: 630, y: 310, type: "money", amount: 40, taken: false }
-    ],
-    survivors: [
-      { id: "s1", x: 660, y: 220, rescued: false, name: "Сосед Мин" }
-    ]
+const APT_TYPES = ["Студия", "Двушка", "Семейная", "Пентхаус"];
+const APT_CONDITIONS = [
+  { label: "С остатками припасов", moneyBonus: 20, foodBonus: 2, medsBonus: 1 },
+  { label: "Забаррикадированная", moneyBonus: 10, foodBonus: 1, medsBonus: 1 },
+  { label: "Разгромленная", moneyBonus: 5, foodBonus: 0, medsBonus: 0 },
+  { label: "Уютная и целая", moneyBonus: 15, foodBonus: 1, medsBonus: 0 }
+];
+
+const SURVIVOR_NAMES = [
+  "Сосед Мин", "Джи-су", "Хён-у", "Су-бин", "Тэ-ён", "Юн-а", "До-хён", "Со-ён"
+];
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pickRandom(arr) {
+  return arr[randInt(0, arr.length - 1)];
+}
+
+function randomPoint(marginX = 110, marginY = 90) {
+  return {
+    x: randInt(marginX, 800 - marginX),
+    y: randInt(marginY, 460 - marginY)
+  };
+}
+
+function generateLoot(count, pool) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const pos = randomPoint(130, 85);
+    const kind = pickRandom(pool);
+    if (kind === "money") {
+      list.push({ id: `m_${Math.random()}`, x: pos.x, y: pos.y, type: "money", amount: randInt(15, 45), taken: false });
+    } else if (kind === "food") {
+      list.push({ id: `f_${Math.random()}`, x: pos.x, y: pos.y, type: "food", amount: randInt(1, 2), taken: false });
+    } else {
+      list.push({ id: `a_${Math.random()}`, x: pos.x, y: pos.y, type: "meds", amount: 1, taken: false });
+    }
   }
-};
+  return list;
+}
+
+function generateZombies(count, baseHp, prefix) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const pos = randomPoint(220, 95);
+    list.push({
+      id: `${prefix}_${i}`,
+      x: pos.x,
+      y: pos.y,
+      hp: baseHp + randInt(-5, 10),
+      alive: true
+    });
+  }
+  return list;
+}
+
+function generateSurvivors(count, prefix) {
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const pos = randomPoint(240, 100);
+    list.push({
+      id: `${prefix}_${i}`,
+      x: pos.x,
+      y: pos.y,
+      rescued: false,
+      name: pickRandom(SURVIVOR_NAMES)
+    });
+  }
+  return list;
+}
+
+function generateWorld(floor) {
+  const isLowerFloor = floor <= 8;
+  const isUpperFloor = floor >= 18;
+
+  return {
+    home: {
+      name: "Ваша квартира",
+      floorLabel: `${floor} этаж`,
+      bg: "#1d2736",
+      laptop: { x: 180, y: 120, w: 36, h: 28 },
+      doors: [
+        { x: 740, y: 190, w: 40, h: 80, to: "hall", spawnX: 85, spawnY: 220, label: "В коридор →", labelOffsetX: -85 }
+      ],
+      zombies: [],
+      loot: generateLoot(randInt(0, 1), ["money", "food"]),
+      survivors: []
+    },
+    hall: {
+      name: "Коридор вашего этажа",
+      floorLabel: `${floor} этаж`,
+      bg: "#23222c",
+      doors: [
+        { x: 20, y: 190, w: 40, h: 80, to: "home", spawnX: 690, spawnY: 220, label: "← Квартира", labelOffsetX: -10 },
+        { x: 740, y: 90, w: 40, h: 75, to: "neighbor", spawnX: 85, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 },
+        { x: 740, y: 295, w: 40, h: 75, to: "stairs", spawnX: 85, spawnY: 220, label: "Лестница →", labelOffsetX: -85 }
+      ],
+      zombies: generateZombies(isLowerFloor ? randInt(2, 3) : randInt(1, 2), 28, "hall_z"),
+      loot: generateLoot(randInt(1, 3), ["money", "food", "meds"]),
+      survivors: generateSurvivors(randInt(0, 1), "hall_s")
+    },
+    neighbor: {
+      name: "Соседняя квартира",
+      floorLabel: `${floor} этаж`,
+      bg: "#291e24",
+      doors: [
+        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 685, spawnY: 130, label: "← В коридор", labelOffsetX: -10 }
+      ],
+      zombies: generateZombies(randInt(2, 3), 34, "nbr_z"),
+      loot: generateLoot(randInt(2, 4), ["money", "meds", "food"]),
+      survivors: generateSurvivors(randInt(1, 2), "nbr_s")
+    },
+    stairs: {
+      name: "Лестничная клетка ЖК",
+      floorLabel: `Этажи 1–25 (ваш: ${floor})`,
+      bg: "#20262b",
+      doors: [
+        { x: 20, y: 190, w: 40, h: 80, to: "hall", spawnX: 685, spawnY: 325, label: "← На этаж", labelOffsetX: -10 },
+        { x: 360, y: 20, w: 80, h: 36, to: "market", spawnX: 400, spawnY: 390, label: "↑ 1 эт. Супермаркет", labelOffsetX: -45 },
+        { x: 360, y: 404, w: 80, h: 36, to: "parking", spawnX: 400, spawnY: 75, label: "↓ Паркинг", labelOffsetX: -25 }
+      ],
+      zombies: generateZombies(randInt(1, 3), 30, "st_z"),
+      loot: generateLoot(randInt(1, 2), ["money", "food"]),
+      survivors: []
+    },
+    market: {
+      name: "Супермаркет ЖК",
+      floorLabel: "1 этаж",
+      bg: "#1f2b24",
+      doors: [
+        { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 400, spawnY: 75, label: "↓ На лестницу", labelOffsetX: -35 }
+      ],
+      zombies: generateZombies(isUpperFloor ? randInt(3, 4) : randInt(2, 4), 36, "mkt_z"),
+      loot: generateLoot(randInt(3, 5), ["food", "money", "meds"]),
+      survivors: generateSurvivors(randInt(1, 2), "mkt_s")
+    },
+    parking: {
+      name: "Подземный паркинг",
+      floorLabel: "Уровень -1",
+      bg: "#26211c",
+      doors: [
+        { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 400, spawnY: 385, label: "↑ На лестницу", labelOffsetX: -35 }
+      ],
+      zombies: generateZombies(randInt(3, 5), 40, "pkg_z"),
+      loot: generateLoot(randInt(3, 5), ["money", "meds", "food"]),
+      survivors: generateSurvivors(randInt(1, 2), "pkg_s")
+    }
+  };
+}
 
 function createInitialState() {
-  const aptNum = Math.floor(Math.random() * 1000) + 1;
+  const aptNum = randInt(1, 1000);
   const floor = Math.max(1, Math.min(25, Math.ceil(aptNum / 40)));
+  const aptType = pickRandom(APT_TYPES);
+  const condition = pickRandom(APT_CONDITIONS);
+
   return {
     aptNum,
     floor,
+    aptType,
+    conditionLabel: condition.label,
     day: 1,
     hp: 100,
     maxHp: 100,
     atk: 15,
-    money: 60,
-    food: 2,
-    meds: 1,
+    money: 50 + condition.moneyBonus,
+    food: 2 + condition.foodBonus,
+    meds: 1 + condition.medsBonus,
     rescuedCount: 0,
     pendingOrders: [],
     room: "home",
-    player: { x: 110, y: 220, size: 22, speed: 3.3 },
-    world: JSON.parse(JSON.stringify(ROOMS)),
+    player: { x: 110, y: 220, size: 22, speed: 3.4 },
+    world: generateWorld(floor),
     gameOver: false,
     evacuated: false,
-    lastLog: `Вы заселились в квартиру №${aptNum} (${floor} этаж). До эвакуации ${EVAC_DAY - 1} дн.`
+    lastLog: `Квартира №${aptNum} (${floor} эт., ${aptType}, ${condition.label.toLowerCase()}). До эвакуации ${EVAC_DAY - 1} дн.`
   };
 }
 
@@ -106,11 +214,14 @@ function log(msg) {
 function updateHUD() {
   const daysLeft = Math.max(0, EVAC_DAY - state.day);
   document.getElementById("statsBar").innerHTML = `
-    <span><b>Кв. №${state.aptNum}</b> (эт. ${state.floor})</span>
     <span>День: <b>${state.day}/${EVAC_DAY}</b> (ост. ${daysLeft} дн.)</span>
     <span>HP: <b>${state.hp}/${state.maxHp}</b> | Атака: <b>${state.atk}</b></span>
     <span>₽: <b>${state.money}</b> | Еда: <b>${state.food}</b> | Аптечки: <b>${state.meds}</b></span>
     <span>Спасено: <b>${state.rescuedCount}</b></span>
+  `;
+  document.getElementById("aptInfoBar").innerHTML = `
+    <span>Убежище: <b>Квартира №${state.aptNum}</b> (${state.floor} этаж, ${state.aptType})</span>
+    <span>Состояние: <b>${state.conditionLabel}</b></span>
   `;
   document.getElementById("logBox").textContent = state.lastLog;
 }
@@ -126,12 +237,13 @@ function nextDay() {
   }
 
   state.day += 1;
+  let lostFood = false;
 
   if (state.food > 0) {
     state.food -= 1;
   } else {
     state.hp -= 15;
-    log("Не хватило еды на ночь — вы потеряли 15 HP!");
+    lostFood = true;
   }
 
   const arrived = [];
@@ -153,9 +265,13 @@ function nextDay() {
   } else if (state.day === EVAC_DAY) {
     state.evacuated = true;
     log(`ДЕНЬ 100! Эвакуация у подъезда! Спасённых выживших: ${state.rescuedCount}.`);
+  } else if (lostFood && arrived.length > 0) {
+    log(`День ${state.day}: без еды (-15 HP). Доставлено с ноутбука: ${arrived.join(", ")}.`);
+  } else if (lostFood) {
+    log(`День ${state.day}: не хватило еды на ночь — вы потеряли 15 HP!`);
   } else if (arrived.length > 0) {
-    log(`Наступил день ${state.day}. Доставлено с ноутбука: ${arrived.join(", ")}.`);
-  } else if (state.food >= 0 && state.hp > 0 && !state.lastLog.includes("15 HP")) {
+    log(`День ${state.day}: доставлено с ноутбука: ${arrived.join(", ")}.`);
+  } else {
     log(`Наступил день ${state.day}. Вы переночевали в квартире №${state.aptNum}.`);
   }
 
@@ -222,13 +338,14 @@ function attackNearby() {
   room.zombies.forEach(z => {
     if (!z.alive) return;
     const dist = Math.hypot(z.x - p.x, z.y - p.y);
-    if (dist < 55) {
+    if (dist < 58) {
       hitAny = true;
       z.hp -= state.atk;
       if (z.hp <= 0) {
         z.alive = false;
-        state.money += 15;
-        log("Зомби повержен! Найдено 15 ₽.");
+        const reward = randInt(10, 25);
+        state.money += reward;
+        log(`Зомби повержен! Найдено ${reward} ₽.`);
       } else {
         log(`Удар по зомби (-${state.atk} HP, осталось ${z.hp}).`);
       }
@@ -265,22 +382,15 @@ function update() {
   const room = state.world[state.room];
   const pBox = { x: p.x, y: p.y, size: p.size };
 
-  if (room.doorRect && rectsOverlap(pBox, room.doorRect)) {
-    state.room = room.doorTo;
-    p.x = room.doorTo === "home" ? 690 : 80;
-    p.y = 215;
-    log(`Вы перешли в локацию: «${state.world[state.room].name}».`);
-    updateHUD();
-    return;
-  }
-
-  if (room.nextRect && rectsOverlap(pBox, room.nextRect)) {
-    state.room = room.nextRoom;
-    p.x = 80;
-    p.y = 215;
-    log(`Вы вошли в локацию: «${state.world[state.room].name}».`);
-    updateHUD();
-    return;
+  for (const door of room.doors) {
+    if (rectsOverlap(pBox, door)) {
+      state.room = door.to;
+      p.x = door.spawnX;
+      p.y = door.spawnY;
+      log(`Вы перешли в локацию: «${state.world[state.room].name}».`);
+      updateHUD();
+      return;
+    }
   }
 
   room.loot.forEach(item => {
@@ -290,6 +400,9 @@ function update() {
       if (item.type === "money") {
         state.money += item.amount;
         log(`Подобрано: +${item.amount} ₽.`);
+      } else if (item.type === "food") {
+        state.food += item.amount;
+        log(`Найдена еда (+${item.amount}).`);
       } else if (item.type === "meds") {
         state.meds += item.amount;
         log(`Подобрана аптечка (+${item.amount}).`);
@@ -311,9 +424,9 @@ function update() {
   room.zombies.forEach(z => {
     if (!z.alive) return;
     const dist = Math.hypot(p.x - z.x, p.y - z.y);
-    if (dist < 190 && dist > 4) {
-      z.x += ((p.x - z.x) / dist) * 1.1;
-      z.y += ((p.y - z.y) / dist) * 1.1;
+    if (dist < 195 && dist > 4) {
+      z.x += ((p.x - z.x) / dist) * 1.15;
+      z.y += ((p.y - z.y) / dist) * 1.15;
     }
     if (dist < 24 && Math.random() < 0.03) {
       state.hp = Math.max(0, state.hp - 6);
@@ -338,23 +451,17 @@ function draw() {
 
   ctx.fillStyle = "#9fb0d4";
   ctx.font = "bold 16px system-ui, sans-serif";
-  ctx.fillText(`${room.name} — День ${state.day}/${EVAC_DAY}`, 20, 32);
+  ctx.fillText(`${room.name} (${room.floorLabel}) — День ${state.day}/${EVAC_DAY}`, 20, 32);
 
-  if (room.doorRect) {
+  room.doors.forEach(door => {
     ctx.fillStyle = "#3b6998";
-    ctx.fillRect(room.doorRect.x, room.doorRect.y, room.doorRect.w, room.doorRect.h);
+    ctx.fillRect(door.x, door.y, door.w, door.h);
     ctx.fillStyle = "#e6eef8";
     ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(room.doorLabel, room.doorRect.x - 95, room.doorRect.y - 8);
-  }
-
-  if (room.nextRect) {
-    ctx.fillStyle = "#3b6998";
-    ctx.fillRect(room.nextRect.x, room.nextRect.y, room.nextRect.w, room.nextRect.h);
-    ctx.fillStyle = "#e6eef8";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(room.nextLabel, room.nextRect.x - 95, room.nextRect.y - 8);
-  }
+    const textX = Math.max(12, Math.min(680, door.x + door.labelOffsetX));
+    const textY = door.y < 60 ? door.y + door.h + 15 : door.y - 8;
+    ctx.fillText(door.label, textX, textY);
+  });
 
   if (room.laptop) {
     ctx.fillStyle = "#48b5a3";
@@ -366,13 +473,18 @@ function draw() {
 
   room.loot.forEach(item => {
     if (item.taken) return;
-    ctx.fillStyle = item.type === "money" ? "#f2c14e" : "#6ee7b7";
+    if (item.type === "money") ctx.fillStyle = "#f2c14e";
+    else if (item.type === "food") ctx.fillStyle = "#fb923c";
+    else ctx.fillStyle = "#6ee7b7";
+
     ctx.beginPath();
     ctx.arc(item.x, item.y, 10, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.fillStyle = "#fff";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(item.type === "money" ? `${item.amount}₽` : "Аптечка", item.x - 16, item.y - 14);
+    const label = item.type === "money" ? `${item.amount}₽` : item.type === "food" ? `Еда +${item.amount}` : "Аптечка";
+    ctx.fillText(label, item.x - 18, item.y - 14);
   });
 
   room.survivors.forEach(s => {
@@ -381,7 +493,7 @@ function draw() {
     ctx.fillRect(s.x - 10, s.y - 10, 20, 20);
     ctx.fillStyle = "#dbeafe";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(s.name, s.x - 20, s.y - 15);
+    ctx.fillText(s.name, s.x - 22, s.y - 15);
   });
 
   room.zombies.forEach(z => {
