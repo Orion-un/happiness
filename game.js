@@ -1,4 +1,4 @@
-const STORAGE_KEY = "happiness_100_days_save_v10";
+const STORAGE_KEY = "happiness_100_days_save_v11";
 const EVAC_DAY = 100;
 const MIN_FLOOR = 1;
 const MAX_FLOOR = 25;
@@ -278,8 +278,10 @@ function createFloorData(floor, homeFloor) {
   const hasSpecialRoom = floor === homeFloor || Math.random() < 0.42;
   const specialRoom = hasSpecialRoom ? createSpecialRoom(floor, baseZombieHp) : null;
 
+  // Дверь лифта в левом верхнем углу коридора каждого этажа
   const hallDoors = [
     { x: 20, y: 190, w: 40, h: 80, to: "stairs", spawnX: 95, spawnY: 220, label: "← Лестница", labelOffsetX: -10 },
+    { x: 185, y: 20, w: 74, h: 34, to: "elevator_panel", spawnX: 222, spawnY: 85, label: "🛗 Лифт", labelOffsetX: -12 },
     { x: 740, y: 210, w: 40, h: 80, to: `neighbor_f${floor}`, spawnX: 90, spawnY: 220, label: "Соседняя кв. →", labelOffsetX: -105 }
   ];
 
@@ -299,15 +301,15 @@ function createFloorData(floor, homeFloor) {
 
   if (floor === homeFloor) {
     hallDoors.push({
-      x: 360,
+      x: 520,
       y: 20,
-      w: 80,
-      h: 36,
+      w: 84,
+      h: 34,
       to: "home",
       spawnX: 685,
       spawnY: 220,
       label: "↑ Ваша квартира",
-      labelOffsetX: -35
+      labelOffsetX: -30
     });
   }
 
@@ -371,20 +373,31 @@ function buildStairsDoors(currentFloor, homeFloor) {
       spawnY: 220,
       label: `Коридор ${currentFloor} эт. →`,
       labelOffsetX: -115
+    },
+    {
+      x: 185,
+      y: 20,
+      w: 74,
+      h: 34,
+      to: "elevator_panel",
+      spawnX: 222,
+      spawnY: 85,
+      label: "🛗 Лифт",
+      labelOffsetX: -12
     }
   ];
 
   if (currentFloor < MAX_FLOOR) {
     doors.push({
-      x: 360,
+      x: 470,
       y: 20,
-      w: 80,
-      h: 36,
+      w: 84,
+      h: 34,
       to: "stairs_up",
       spawnX: 389,
       spawnY: 325,
       label: `↑ Этаж ${currentFloor + 1}`,
-      labelOffsetX: -25
+      labelOffsetX: -20
     });
   }
 
@@ -485,7 +498,8 @@ function generateWorld(homeFloor, currentDay = 1) {
       bg: "#1c2a24",
       gridColor: "rgba(130, 210, 170, 0.05)",
       doors: [
-        { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↓ На лестницу (1 эт.)", labelOffsetX: -55 }
+        { x: 360, y: 404, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↓ На лестницу (1 эт.)", labelOffsetX: -55 },
+        { x: 185, y: 20, w: 74, h: 34, to: "elevator_panel", spawnX: 222, spawnY: 85, label: "🛗 Лифт", labelOffsetX: -12 }
       ],
       zombies: generateZombies(randInt(2, 4), 36, "mkt_z"),
       loot: generateLoot(randInt(3, 5), ["food", "money", "meds"], false),
@@ -497,7 +511,8 @@ function generateWorld(homeFloor, currentDay = 1) {
       bg: "#24201b",
       gridColor: "rgba(215, 180, 130, 0.05)",
       doors: [
-        { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↑ На лестницу (1 эт.)", labelOffsetX: -55 }
+        { x: 360, y: 20, w: 80, h: 36, to: "stairs", spawnX: 389, spawnY: 220, label: "↑ На лестницу (1 эт.)", labelOffsetX: -55 },
+        { x: 185, y: 404, w: 74, h: 34, to: "elevator_panel", spawnX: 222, spawnY: 345, label: "🛗 Лифт", labelOffsetX: -12 }
       ],
       zombies: generateZombies(randInt(3, 5), 40, "pkg_z"),
       loot: generateLoot(randInt(3, 5), ["money", "meds", "food"], false),
@@ -611,6 +626,8 @@ function createInitialState() {
 let state = loadState();
 let doorCooldown = 0;
 let activeSurvivorRef = null;
+let elevatorOpen = false;
+let elevatorButtons = [];
 const keys = {};
 
 function loadState() {
@@ -658,9 +675,70 @@ function log(msg) {
 
 function isAnyModalOpen() {
   return (
+    elevatorOpen ||
     document.getElementById("laptopModal").classList.contains("open") ||
     document.getElementById("survivorModal").classList.contains("open")
   );
+}
+
+function openElevator() {
+  if (state.gameOver || state.evacuated) return;
+  if (state.blackoutDays > 0) {
+    return log("Лифт обесточен из-за отключения света — спускайтесь/поднимайтесь по лестнице.");
+  }
+  Object.keys(keys).forEach(k => {
+    keys[k] = false;
+  });
+  elevatorOpen = true;
+  log("Панель лифта открыта: выберите этаж или локацию.");
+}
+
+function closeElevator() {
+  elevatorOpen = false;
+  elevatorButtons = [];
+}
+
+function rideElevatorToFloor(targetFloor) {
+  const p = state.player;
+  const clamped = Math.max(MIN_FLOOR, Math.min(MAX_FLOOR, targetFloor));
+  ensureFloorRooms(state.world, clamped, state.floor, state.day);
+  syncStairsRoom(state.world, clamped, state.floor);
+  state.currentFloor = clamped;
+  state.room = `hall_f${clamped}`;
+  p.x = 222;
+  p.y = 85;
+  doorCooldown = 20;
+  closeElevator();
+  log(`Лифт доставил вас на ${clamped}-й этаж (коридор).`);
+  updateHUD();
+}
+
+function rideElevatorToSpecial(targetKey) {
+  const p = state.player;
+  if (targetKey === "market") {
+    ensureFloorRooms(state.world, 1, state.floor, state.day);
+    syncStairsRoom(state.world, 1, state.floor);
+    state.currentFloor = 1;
+    state.room = "market";
+    p.x = 222;
+    p.y = 85;
+    doorCooldown = 20;
+    closeElevator();
+    log("Лифт приехал на 1-й этаж — вы вошли в супермаркет ЖК.");
+    updateHUD();
+    return;
+  }
+
+  if (targetKey === "parking") {
+    state.currentFloor = 0;
+    state.room = "parking";
+    p.x = 222;
+    p.y = 335;
+    doorCooldown = 20;
+    closeElevator();
+    log("Лифт спустился на уровень -1 — подземный паркинг.");
+    updateHUD();
+  }
 }
 
 function getDailyFoodNeed() {
@@ -777,7 +855,7 @@ function rollDailyEvent() {
   if (roll < 0.24) {
     const days = randInt(1, 2);
     state.blackoutDays = Math.max(state.blackoutDays, days);
-    return `Событие: отключили свет (на ${days} дн.)! Темно, ноутбук в квартире не работает без питания.${quarantinePenaltyText}`;
+    return `Событие: отключили свет (на ${days} дн.)! Темно, лифт и ноутбук не работают без питания.${quarantinePenaltyText}`;
   }
 
   if (roll < 0.46) {
@@ -951,6 +1029,11 @@ function rectsOverlap(a, b) {
 }
 
 function handleDoorTransition(door, p) {
+  if (door.to === "elevator_panel") {
+    openElevator();
+    return true;
+  }
+
   if (door.to === "stairs_up") {
     state.currentFloor = Math.min(MAX_FLOOR, state.currentFloor + 1);
     ensureFloorRooms(state.world, state.currentFloor, state.floor, state.day);
@@ -1150,13 +1233,14 @@ function drawRoomFloor(ctx, room, canvas, roomKey) {
 
 function drawDoors(ctx, doors) {
   (doors || []).forEach(door => {
-    ctx.fillStyle = "#2b4d73";
+    const isElevator = door.to === "elevator_panel";
+    ctx.fillStyle = isElevator ? "#4c3675" : "#2b4d73";
     ctx.fillRect(door.x, door.y, door.w, door.h);
-    ctx.strokeStyle = "#7ab2f5";
+    ctx.strokeStyle = isElevator ? "#c4b5fd" : "#7ab2f5";
     ctx.lineWidth = 2;
     ctx.strokeRect(door.x, door.y, door.w, door.h);
 
-    ctx.fillStyle = "#bfdbfe";
+    ctx.fillStyle = isElevator ? "#ede9fe" : "#bfdbfe";
     ctx.beginPath();
     ctx.arc(door.x + door.w / 2, door.y + door.h / 2, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -1424,6 +1508,100 @@ function drawPlayer(ctx, p) {
   drawVectorPlayer(ctx, p, cx, cy);
 }
 
+function drawElevatorPanel(ctx, canvas) {
+  elevatorButtons = [];
+
+  ctx.fillStyle = "rgba(5, 8, 15, 0.82)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const boxX = 110;
+  const boxY = 42;
+  const boxW = 580;
+  const boxH = 376;
+
+  ctx.fillStyle = "#182032";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.fill();
+  ctx.strokeStyle = "#8b5cf6";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillText(`🛗 Лифт ЖК · Текущий этаж: ${state.currentFloor} (Ваш: ${state.floor})`, boxX + 22, boxY + 32);
+
+  // Быстрые кнопки
+  const quickButtons = [
+    { label: `Свой этаж (${state.floor})`, action: () => rideElevatorToFloor(state.floor), accent: "#16a34a" },
+    { label: "1 эт. · Супермаркет", action: () => rideElevatorToSpecial("market"), accent: "#0d9488" },
+    { label: "-1 · Паркинг", action: () => rideElevatorToSpecial("parking"), accent: "#b45309" },
+    { label: "Закрыть [Esc]", action: closeElevator, accent: "#475569" }
+  ];
+
+  let qx = boxX + 22;
+  const qy = boxY + 50;
+  quickButtons.forEach(qb => {
+    const qw = qb.label.includes("Супермаркет") ? 158 : qb.label.includes("Свой") ? 136 : 112;
+    ctx.fillStyle = qb.accent;
+    ctx.beginPath();
+    ctx.roundRect(qx, qy, qw, 32, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText(qb.label, qx + 10, qy + 20);
+
+    elevatorButtons.push({ x: qx, y: qy, w: qw, h: 32, action: qb.action });
+    qx += qw + 10;
+  });
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "13px system-ui, sans-serif";
+  ctx.fillText("Выберите этаж (1–25):", boxX + 22, boxY + 106);
+
+  // Сетка этажей 1..25 (5 столбцов по 5 этажей)
+  const cols = 5;
+  const btnW = 96;
+  const btnH = 38;
+  const gapX = 12;
+  const gapY = 10;
+  const startX = boxX + 22;
+  const startY = boxY + 120;
+
+  for (let f = MIN_FLOOR; f <= MAX_FLOOR; f++) {
+    const idx = f - 1;
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const bx = startX + col * (btnW + gapX);
+    const by = startY + row * (btnH + gapY);
+
+    const isCurrent = f === state.currentFloor;
+    const isHome = f === state.floor;
+
+    ctx.fillStyle = isCurrent ? "#7c3aed" : isHome ? "#1e3a5f" : "#263147";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, btnW, btnH, 6);
+    ctx.fill();
+
+    ctx.strokeStyle = isHome ? "#60a5fa" : "#475569";
+    ctx.lineWidth = isHome ? 2 : 1;
+    ctx.strokeRect(bx, by, btnW, btnH);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(isHome ? `${f} эт. ★` : `${f} этаж`, bx + 16, by + 24);
+
+    elevatorButtons.push({
+      x: bx,
+      y: by,
+      w: btnW,
+      h: btnH,
+      action: () => rideElevatorToFloor(f)
+    });
+  }
+}
+
 function draw() {
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -1452,6 +1630,10 @@ function draw() {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
+
+  if (elevatorOpen) {
+    drawElevatorPanel(ctx, canvas);
+  }
 }
 
 function loop() {
@@ -1460,7 +1642,30 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+document.getElementById("game").addEventListener("pointerdown", e => {
+  if (!elevatorOpen) return;
+  const canvas = e.currentTarget;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+
+  for (const btn of elevatorButtons) {
+    if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
+      btn.action();
+      return;
+    }
+  }
+});
+
 window.addEventListener("keydown", e => {
+  if (elevatorOpen) {
+    if (e.code === "Escape") {
+      closeElevator();
+    }
+    return;
+  }
   if (isAnyModalOpen()) return;
   keys[e.code] = true;
   if (e.code === "Space" || e.code === "KeyF") {
@@ -1511,6 +1716,7 @@ document.getElementById("btnReset").onclick = () => {
   localStorage.removeItem(STORAGE_KEY);
   state = createInitialState();
   doorCooldown = 0;
+  closeElevator();
   closeSurvivorModal();
   updateHUD();
   log(state.lastLog);
