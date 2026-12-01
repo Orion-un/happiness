@@ -2040,6 +2040,73 @@ document.getElementById("btnReset").onclick = () => {
   updateHUD();
   log(state.lastLog);
 };
+const gameApp = document.getElementById("gameApp");
+const btnFullscreen = document.getElementById("btnFullscreen");
+
+function isFullscreenActive() {
+  return Boolean(
+    document.fullscreenElement ||
+    document.webkitFullscreenElement
+  );
+}
+
+function syncFullscreenButton() {
+  if (!btnFullscreen) return;
+  btnFullscreen.textContent = isFullscreenActive() ? "Выйти из полного экрана" : "На весь экран";
+}
+
+async function toggleFullscreenLandscape() {
+  try {
+    if (!isFullscreenActive()) {
+      const target = gameApp || document.documentElement;
+      if (target.requestFullscreen) {
+        await target.requestFullscreen({ navigationUI: "hide" });
+      } else if (target.webkitRequestFullscreen) {
+        target.webkitRequestFullscreen();
+      }
+      if (screen.orientation && typeof screen.orientation.lock === "function") {
+        try {
+          await screen.orientation.lock("landscape");
+        } catch (err) {}
+      }
+      log("Полноэкранный режим включён. Поверните телефон горизонтально для удобного обзора.");
+    } else {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+      if (screen.orientation && typeof screen.orientation.unlock === "function") {
+        try {
+          screen.orientation.unlock();
+        } catch (err) {}
+      }
+      log("Полноэкранный режим выключен.");
+    }
+  } catch (err) {
+    log("Поверните телефон горизонтально — интерфейс подстроится автоматически.");
+  } finally {
+    syncFullscreenButton();
+  }
+}
+
+if (btnFullscreen) {
+  btnFullscreen.onclick = toggleFullscreenLandscape;
+}
+
+document.addEventListener("fullscreenchange", () => {
+  resetJoystick();
+  syncFullscreenButton();
+});
+document.addEventListener("webkitfullscreenchange", () => {
+  resetJoystick();
+  syncFullscreenButton();
+});
+window.addEventListener("orientationchange", () => {
+  resetJoystick();
+});
+
+syncFullscreenButton();
 
 updateHUD();
 loop();
