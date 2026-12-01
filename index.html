@@ -2,17 +2,29 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Счастье — 100 дней карантина</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="gameApp">
     <div id="statsBar" class="bar"></div>
     <div id="aptInfoBar" class="bar subbar"></div>
 
-    <div class="canvas-wrap">
+    <div class="canvas-wrap" id="canvasWrap">
       <canvas id="game" width="800" height="460"></canvas>
+
+      <div class="touch-pad" id="touchPad">
+        <div class="joystick-zone">
+          <div class="joystick-base" id="joystickBase" aria-label="Виртуальный стик движения">
+            <div class="joystick-knob" id="joystickKnob"></div>
+          </div>
+        </div>
+        <div class="action-pad">
+          <button class="pad-act" id="padAttackBtn">Удар</button>
+          <button class="pad-act" id="padLaptopBtn">Ноутбук</button>
+        </div>
+      </div>
     </div>
 
     <div class="controls">
@@ -22,19 +34,8 @@
       <button id="btnReinforceDoor">Укрепить дверь [R]</button>
       <button id="btnLaptop">Ноутбук [E]</button>
       <button id="btnNextDay">Следующий день</button>
+      <button id="btnFullscreen">На весь экран</button>
       <button id="btnReset">Новая игра</button>
-    </div>
-
-    <div class="touch-pad" id="touchPad">
-      <div class="joystick-zone">
-        <div class="joystick-base" id="joystickBase" aria-label="Виртуальный стик движения">
-          <div class="joystick-knob" id="joystickKnob"></div>
-        </div>
-      </div>
-      <div class="action-pad">
-        <button class="pad-act" id="padAttackBtn">Удар</button>
-        <button class="pad-act" id="padLaptopBtn">Ноутбук</button>
-      </div>
     </div>
 
     <div id="logBox" class="log"></div>
